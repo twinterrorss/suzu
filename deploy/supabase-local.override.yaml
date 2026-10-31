@@ -1,0 +1,11 @@
+# For official supabase self-hosted/v0.8.3. Requires Compose >= 2.24.4.
+# Apply to EVERY compose start/up, not only during initial setup.
+services:
+  api-gw:
+    ports: !override
+      - 127.0.0.1:8000:8000
+  supavisor:
+    ports: !override []
+  db:
+    ports: !override
+      - 127.0.0.1:54322:5432

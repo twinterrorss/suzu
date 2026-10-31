@@ -1,0 +1,166 @@
+// Browser -> mocked HTTP transport -> real PostgreSQL-compatible SQL/migrations.
+// Supabase Auth itself is simulated. This does not certify the deployed Auth/API stack.
+const { chromium } = require('playwright-core');
+const { PGlite } = require('@electric-sql/pglite');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { APP_URL, projectUrl, browserOptions, installMockNetwork, seedSession } = require('./browser-support.cjs');
+const A = '00000000-0000-4000-8000-000000000001';
+const B = '00000000-0000-4000-8000-000000000002';
+
+(async () => {
+  const db = new PGlite();
+  let browser;
+  try {
+    await db.exec(`CREATE ROLE anon; CREATE ROLE authenticated; CREATE SCHEMA auth;
+      CREATE TABLE auth.users(id uuid PRIMARY KEY,raw_user_meta_data jsonb DEFAULT '{}');
+      CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$ SELECT nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;
+      GRANT USAGE ON SCHEMA auth,public TO authenticated,anon;`);
+    const migrations = path.join(__dirname, '../supabase/migrations');
+    for (const file of fs.readdirSync(migrations).filter(file => file.endsWith('.sql')).sort()) await db.exec(fs.readFileSync(path.join(migrations, file), 'utf8'));
+    await db.query('INSERT INTO auth.users(id) VALUES ($1),($2)', [A, B]);
+    browser = await chromium.launch(browserOptions);
+    const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+    const identity = await seedSession(context);
+    let failCollection = '', saves = 0;
+    const errors = [], unexpected = [];
+    let serial = Promise.resolve();
+    const response = (route, value, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(value) });
+    async function routeApi(route) {
+      const request = route.request(), url = new URL(request.url()), method = request.method();
+      const auth = request.headers().authorization?.split(' ')[1];
+      let owner = A;
+      try { owner = JSON.parse(Buffer.from(auth.split('.')[1], 'base64url')).sub; } catch { return response(route, {message:'Missing test identity'}, 401); }
+      const user = owner === B ? { ...identity.user, id: B, email: 'second@example.test' } : identity.user;
+      if (url.pathname.endsWith('/auth/v1/user')) return response(route, user);
+      if (url.pathname.endsWith('/auth/v1/token')) return response(route, {...identity.session, user});
+      const task = async () => {
+        await db.exec('RESET ROLE');
+        await db.query("SELECT set_config('request.jwt.claim.sub',$1,false)", [owner]);
+        await db.exec('SET ROLE authenticated');
+        const table = url.pathname.split('/').at(-1);
+        const body = ['POST','PATCH'].includes(method) ? request.postDataJSON() : null;
+        try {
+          if (table === 'save_user_collection' && method === 'POST') {
+            if (failCollection === body.p_name) return response(route, { message: 'Тест: сохранение временно недоступно', code: '42501' }, 403);
+            const result = await db.query('SELECT public.save_user_collection($1,$2,$3::jsonb,$4) AS revision', [body.p_user_id, body.p_name, JSON.stringify(body.p_records), body.p_revision]);
+            saves++;
+            return response(route, result.rows[0].revision);
+          }
+          if (table === 'user_collections' && method === 'GET') {
+            const result = await db.query('SELECT records,revision FROM public.user_collections WHERE user_id=$1 AND name=$2', [url.searchParams.get('user_id')?.replace(/^eq\./,''), url.searchParams.get('name')?.replace(/^eq\./,'')]);
+            return response(route, result.rows[0] ?? null);
+          }
+          if (['profiles', 'clients', 'expense_categories', 'invoices'].includes(table) && method === 'GET') {
+            const result = await db.query('SELECT * FROM public.' + table);
+            return response(route, result.rows);
+          }
+          if (table === 'invoices' && method === 'POST') {
+            await db.query('INSERT INTO public.invoices(user_id,number,client,date,due_date,amount,status) VALUES ($1,$2,$3,$4,$5,$6,$7)', [body.user_id, body.number, body.client, body.date, body.due_date, body.amount, body.status]);
+            return response(route, null, 201);
+          }
+          if (table === 'invoices' && method === 'PATCH') {
+            const result = await db.query('UPDATE public.invoices SET status=$1 WHERE id=$2 AND user_id=$3 RETURNING id', [body.status, url.searchParams.get('id')?.replace(/^eq\./,''), url.searchParams.get('user_id')?.replace(/^eq\./,'')]);
+            return response(route, result.rows[0]);
+          }
+          unexpected.push(method + ' ' + url.pathname);
+          return response(route, {message:'Unexpected test route'}, 500);
+        } catch (error) { return response(route, { message: error.message, code: error.code }, error.code === '40001' ? 409 : 400); }
+      };
+      const next = serial.then(task); serial = next.catch(() => {}); return next;
+    }
+    const blocked = await installMockNetwork(context, routeApi);
+    const page = await context.newPage(); page.on('pageerror', error => errors.push(error.message));
+    const dialog = page.getByRole('dialog').filter({has:page.getByRole('heading')});
+    const open = async route => { await page.goto(APP_URL + route); await page.locator('main').waitFor(); };
+    const records = async name => (await db.query('SELECT records FROM public.user_collections WHERE name=$1', [name])).rows[0]?.records ?? [];
+
+    await open('/sales');
+    await page.getByRole('button', {name:'Добавить продажу', exact:true}).click();
+    await dialog.getByLabel('Номер счета *', {exact:true}).fill('TEST-001');
+    await dialog.getByLabel('Клиент', {exact:false}).fill('Тестовый клиент');
+    await dialog.getByLabel('Сумма (₸) *', {exact:true}).fill('12500');
+    await dialog.getByLabel('Дата *', {exact:true}).fill('31.10.2026');
+    failCollection = 'sales';
+    await dialog.getByRole('button', {name:'Добавить', exact:true}).click();
+    await page.getByText(/Изменения не сохранены: Тест:/).waitFor();
+    assert.equal(await dialog.isVisible(), true); assert.equal((await records('sales')).length, 0);
+    failCollection = '';
+    await page.waitForTimeout(300);
+    await dialog.getByRole('button', {name:'Добавить', exact:true}).dblclick();
+    await dialog.waitFor({state:'hidden'});
+    assert.equal((await records('sales')).length, 1, 'double click creates one sale');
+    await page.reload(); await page.getByText('TEST-001', {exact:true}).waitFor();
+    console.log('PASS sales: failed save retains draft, retry, double-click, reload through SQL');
+
+    await open('/expenses'); await page.getByRole('button', {name:'Добавить расход', exact:true}).click();
+    await dialog.getByLabel('Название', {exact:true}).fill('Тестовый расход');
+    await dialog.getByRole('button', {name:'Выберите или создайте категорию'}).click();
+    await page.getByPlaceholder('Начните вводить для поиска...').fill('Аренда');
+    await page.keyboard.press('Escape');
+    await dialog.getByLabel('Сумма (₸)', {exact:true}).fill('5000');
+    await dialog.getByRole('button', {name:'Сохранить', exact:true}).click(); await dialog.waitFor({state:'hidden'});
+    await page.reload(); await page.getByRole('cell', {name:'Тестовый расход',exact:true}).waitFor();
+    assert.equal((await records('expenses'))[0].amount, 5000);
+    console.log('PASS expenses: create and reload through SQL');
+
+    await open('/invoices'); await page.getByRole('button', {name:/Создать сч[её]т/}).click();
+    await dialog.getByLabel('Номер счета', {exact:true}).fill('INVOICE-001');
+    await dialog.getByLabel('Клиент', {exact:false}).fill('Тестовый клиент');
+    await dialog.getByLabel('Сумма (₸)', {exact:true}).fill('15000');
+    await dialog.getByLabel('Дата', {exact:true}).fill('2026-10-31');
+    await dialog.getByRole('button', {name:'Создать', exact:true}).click(); await dialog.waitFor({state:'hidden'});
+    await page.reload(); await page.getByText('INVOICE-001', {exact:true}).waitFor();
+    console.log('PASS invoices: create and reload through SQL');
+
+    await open('/employees'); await page.getByRole('button', {name:'Добавить сотрудника', exact:true}).click();
+    await dialog.getByLabel('ФИО', {exact:true}).fill('Тестовый Сотрудник');
+    await dialog.getByLabel('Должность', {exact:true}).fill('Бухгалтер');
+    await dialog.getByLabel('Зарплата (тенге)', {exact:true}).fill('350000');
+    await dialog.getByLabel('Дата приема на работу', {exact:true}).fill('2026-01-01');
+    await dialog.getByRole('button', {name:'Добавить сотрудника', exact:true}).click(); await dialog.waitFor({state:'hidden'});
+    await page.reload(); await page.getByRole('row').filter({hasText:'Тестовый Сотрудник'}).waitFor();
+    assert.equal((await records('employees')).length, 1);
+
+    await open('/payroll'); await page.getByRole('button', {name:'Создать ведомость', exact:true}).click();
+    await dialog.getByLabel('Месяц', {exact:true}).selectOption('9');
+    await dialog.getByRole('button', {name:'Создать',exact:true}).click(); await dialog.waitFor({state:'hidden'});
+    await page.reload(); await page.getByRole('row').filter({hasText:'Октябрь 2026'}).getByRole('button', {name:'Просмотр'}).click();
+    await dialog.getByLabel('Начислено: Тестовый Сотрудник', {exact:true}).fill('400000');
+    assert.equal(await dialog.getByRole('button', {name:'Выплачено',exact:true}).isDisabled(), true, 'Cannot pay stale saved amounts while form is dirty');
+    assert.equal(await dialog.getByRole('button', {name:'Отменено',exact:true}).isDisabled(), true);
+    await dialog.getByRole('status').filter({hasText:'Есть несохранённые изменения'}).waitFor();
+    await dialog.getByRole('button', {name:'Сохранить начисления',exact:true}).click(); await dialog.waitFor({state:'hidden'});
+    assert.equal((await records('payroll'))[0].totalSalary, 400000);
+    await page.getByRole('row').filter({hasText:'Октябрь 2026'}).getByRole('button', {name:'Просмотр'}).click();
+    await dialog.getByRole('button', {name:'Выплачено', exact:true}).click(); await dialog.waitFor({state:'hidden'});
+    assert.equal((await records('payroll'))[0].status, 'Выплачено');
+    console.log('PASS employees -> payroll: create, edit, mark paid, SQL calculation validation');
+
+    await open('/employees'); await page.getByRole('button', {name:'Удалить: Тестовый Сотрудник',exact:true}).click();
+    failCollection = 'employees';
+    await dialog.getByRole('button', {name:'Удалить',exact:true}).click();
+    await page.getByText(/Изменения не сохранены: Тест:/).waitFor();
+    assert.equal(await dialog.isVisible(), true); assert.equal((await records('employees')).length, 1);
+    failCollection = ''; await page.waitForTimeout(300);
+    await dialog.getByRole('button', {name:'Удалить',exact:true}).click(); await dialog.waitFor({state:'hidden'});
+    assert.equal((await records('employees')).length, 0);
+
+    const second = await browser.newContext();
+    await seedSession(second, {id:B, email:'second@example.test'});
+    await installMockNetwork(second, routeApi);
+    const other = await second.newPage(); await other.goto(APP_URL + '/sales'); await other.locator('main').waitFor();
+    assert.equal(await other.getByText('TEST-001', {exact:true}).count(), 0);
+    const denied = await other.evaluate(async ({projectUrl, owner}) => {
+      const key = Object.keys(localStorage).find(key => key.startsWith('sb-') && key.endsWith('-auth-token'));
+      const session = JSON.parse(localStorage.getItem(key));
+      const result = await fetch(projectUrl + '/rest/v1/rpc/save_user_collection', {method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+session.access_token},body:JSON.stringify({p_user_id:owner,p_name:'sales',p_records:[],p_revision:1})});
+      return result.status;
+    }, {projectUrl, owner:A});
+    assert.equal(denied, 400, 'SQL denies forged owner from second browser');
+    assert.ok(saves >= 7);
+    assert.deepEqual(errors, []); assert.deepEqual(unexpected, []); assert.deepEqual(blocked, []);
+    console.log('PASS two browser accounts: other company invisible and forged write denied');
+  } finally { await browser?.close(); await db.close(); }
+})().catch(error => {console.error(error); process.exitCode = 1;});

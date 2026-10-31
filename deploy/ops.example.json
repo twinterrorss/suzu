@@ -1,0 +1,25 @@
+{
+  "instance": "accounting-production",
+  "stageDirectory": "/var/lib/accounting-backup",
+  "stateDirectory": "/var/lib/accounting-ops",
+  "source": {
+    "host": "127.0.0.1", "port": 54322, "database": "postgres",
+    "user": "supabase_admin", "sslmode": "disable", "passfile": "/etc/accounting-app/source.pgpass"
+  },
+  "includePaths": [
+    "/srv/supabase/docker",
+    "/srv/accounting-app/deploy",
+    "/srv/accounting-app/supabase/migrations",
+    "/etc/accounting-app/ops.json",
+    "/etc/accounting-app/backup.env",
+    "/etc/accounting-app/source.pgpass"
+  ],
+  "excludePaths": ["/srv/supabase/docker/volumes/db/data"],
+  "dbConfigContainer": "supabase-db",
+  "keepDaily": 7, "keepWeekly": 4, "keepMonthly": 6,
+  "test": {
+    "confirmation": "ISOLATED_TEST_INSTANCE",
+    "host": "127.0.0.1", "port": 54323, "database": "postgres",
+    "user": "supabase_admin", "sslmode": "disable", "passfile": "/etc/accounting-app/test.pgpass"
+  }
+}

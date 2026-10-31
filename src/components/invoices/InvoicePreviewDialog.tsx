@@ -1,0 +1,63 @@
+
+import React from "react";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+} from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import { Invoice } from "@/hooks/useInvoicesLogic";
+
+interface Props {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  invoice: Invoice | null;
+}
+
+const InvoicePreviewDialog: React.FC<Props> = ({ open, onOpenChange, invoice }) => {
+  if (!invoice) return null;
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Счет № {invoice.number}</DialogTitle>
+          <DialogDescription>
+            Детали счета и информация о платеже
+          </DialogDescription>
+        </DialogHeader>
+        <div className="space-y-1 pt-2">
+          <div>
+            <span className="font-medium">Клиент:</span> {invoice.client}
+          </div>
+          <div>
+            <span className="font-medium">Дата выставления:</span>{" "}
+            {invoice.date}
+          </div>
+          {invoice.due_date && (
+            <div>
+              <span className="font-medium">Срок оплаты:</span>{" "}
+              {invoice.due_date}
+            </div>
+          )}
+          <div>
+            <span className="font-medium">Сумма:</span> {invoice.amount} ₸
+          </div>
+          <div>
+            <span className="font-medium">Статус:</span>{" "}
+            <span>{invoice.status}</span>
+          </div>
+        </div>
+        <DialogFooter>
+          <Button onClick={() => onOpenChange(false)} variant="outline">
+            Закрыть
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+};
+
+export default InvoicePreviewDialog;

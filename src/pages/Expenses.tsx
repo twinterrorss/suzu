@@ -1,0 +1,199 @@
+import {parseBusinessDate} from '@/utils/dates';
+import { useCollection } from '@/hooks/useCollection';
+import React, { useState } from 'react';
+import PageContainer from '@/components/layout/PageContainer';
+import DashboardCard from '@/components/dashboard/DashboardCard';
+import { Button } from '@/components/ui/button';
+import { Plus, Edit, Trash2 } from 'lucide-react';
+import DataTable from '@/components/ui/DataTable';
+import { toast } from 'sonner';
+import { parse } from 'date-fns';
+import ExpensesSummaryCards from '@/components/expenses/ExpensesSummaryCards';
+import DateRangeFilter from '@/components/expenses/DateRangeFilter';
+import AddExpenseDialog from '@/components/expenses/AddExpenseDialog';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { useDemoSaveBlocker } from "@/contexts/demo";
+
+export interface Expense {
+  id: string;
+  title: string;
+  category: string;
+  date: string;
+  amount: number;
+  status: 'оплачено' | 'ожидание';
+}
+
+const parseRuDate = parseBusinessDate;
+
+const Expenses = () => {
+  const [expenses, setExpenses] = useCollection<Expense>('expenses', [
+    { id: 'exp-001', title: 'Аренда офиса', category: 'Аренда', date: '01.05.2023', amount: 2200, status: 'оплачено' },
+    { id: 'exp-002', title: 'Интернет услуги', category: 'Коммунальные услуги', date: '05.05.2023', amount: 120, status: 'оплачено' },
+    { id: 'exp-003', title: 'Офисные принадлежности', category: 'Канцтовары', date: '15.05.2023', amount: 350, status: 'оплачено' },
+    { id: 'exp-004', title: 'Электричество', category: 'Коммунальные услуги', date: '20.05.2023', amount: 180, status: 'оплачено' },
+    { id: 'exp-005', title: 'Заработная плата', category: 'Зарплата', date: '25.05.2023', amount: 3500, status: 'оплачено' },
+    { id: 'exp-006', title: 'Маркетинговые услуги', category: 'Маркетинг', date: '28.05.2023', amount: 950, status: 'оплачено' },
+  ]);
+  
+  const [editingExpense, setEditingExpense] = useState<Expense | null>(null);
+  const [isAddExpenseOpen, setIsAddExpenseOpen] = useState(false);
+  const [dateRange, setDateRange] = useState<{ from: Date | undefined; to: Date | undefined }>({ from: undefined, to: undefined });
+  const [isCalendarOpen, setIsCalendarOpen] = useState(false);
+  const [expenseToDelete, setExpenseToDelete] = useState<Expense | null>(null);
+  const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
+
+  const handleAddExpense = async (expenseData: Omit<Expense, 'id' | 'date'>) => {
+    const newExpense: Expense = {
+      id: editingExpense?.id ?? crypto.randomUUID(),
+      ...expenseData,
+      date: editingExpense?.date ?? new Date().toLocaleDateString('ru-RU'),
+    };
+    
+    if (!(await setExpenses(rows => editingExpense ? rows.map(row => row.id === editingExpense.id ? newExpense : row) : [newExpense, ...rows]))) return false;
+    toast.success('Расход сохранён');
+    setEditingExpense(null);
+    return true;
+  };
+
+  const handleDeleteExpenseLogic = async () => {
+    if (expenseToDelete) {
+      if (!(await setExpenses(rows => rows.filter(e => e.id !== expenseToDelete.id)))) return false;
+      toast.success('Расход успешно удален');
+    }
+    setExpenseToDelete(null);
+    setIsDeleteDialogOpen(false);
+  };
+  const handleDeleteExpense = useDemoSaveBlocker()(handleDeleteExpenseLogic);
+
+  const filteredExpenses = React.useMemo(() => {
+    if (!dateRange.from && !dateRange.to) {
+      return expenses;
+    }
+    return expenses.filter(exp => {
+      const expDate = parseRuDate(exp.date);
+      if (dateRange.from && dateRange.to) {
+        return expDate >= new Date(new Date(dateRange.from).setHours(0,0,0,0)) && expDate <= new Date(new Date(dateRange.to).setHours(23,59,59,999));
+      }
+      if (dateRange.from) {
+        return expDate >= new Date(new Date(dateRange.from).setHours(0,0,0,0));
+      }
+      if (dateRange.to) {
+        return expDate <= new Date(new Date(dateRange.to).setHours(23,59,59,999));
+      }
+      return true;
+    });
+  }, [expenses, dateRange]);
+
+  const expenseColumns = [
+    {
+      header: 'Название',
+      accessorKey: 'title' as keyof Expense,
+    },
+    {
+      header: 'Категория',
+      accessorKey: 'category' as keyof Expense,
+    },
+    {
+      header: 'Дата',
+      accessorKey: 'date' as keyof Expense,
+    },
+    {
+      header: 'Сумма',
+      accessorKey: 'amount' as keyof Expense,
+      cell: (expense: Expense) => <span>{expense.amount} ₸</span>,
+      className: 'text-right'
+    },
+    {
+      header: 'Статус',
+      accessorKey: 'status' as keyof Expense,
+      cell: (expense: Expense) => (
+        <span className={`px-2 py-1 rounded-full text-xs ${
+          expense.status === 'оплачено' ? 'bg-green-100 text-green-800' : 'bg-amber-100 text-amber-800'
+        }`}>
+          {expense.status}
+        </span>
+      )
+    }
+  ];
+
+  const expenseActions = [
+    {
+      label: 'Редактировать',
+      onClick: (expense: Expense) => {
+        setEditingExpense(expense); setIsAddExpenseOpen(true);
+      },
+      icon: <Edit className="h-4 w-4" />
+    },
+    {
+      label: 'Удалить',
+      onClick: (expense: Expense) => {
+        setExpenseToDelete(expense);
+        setIsDeleteDialogOpen(true);
+      },
+      icon: <Trash2 className="h-4 w-4" />
+    }
+  ];
+
+  return (
+    <PageContainer>
+      <div className="mb-6 flex justify-between items-center">
+        <div>
+          <h1 className="text-2xl font-semibold text-gray-900">Расходы</h1>
+          <div className="h-1 w-32 bg-primary mt-2"></div>
+        </div>
+        <Button 
+          onClick={() => { setEditingExpense(null); setIsAddExpenseOpen(true); }} 
+          className="flex items-center gap-2"
+        >
+          <Plus className="h-4 w-4" />
+          <span>Добавить расход</span>
+        </Button>
+      </div>
+      
+      <ExpensesSummaryCards expenses={filteredExpenses} />
+      
+      <DateRangeFilter
+        dateRange={dateRange}
+        setDateRange={setDateRange}
+        isCalendarOpen={isCalendarOpen}
+        setIsCalendarOpen={setIsCalendarOpen}
+      />
+
+      <DashboardCard title="Все расходы">
+        <DataTable
+          data={filteredExpenses}
+          columns={expenseColumns}
+          actions={expenseActions}
+          keyField="id"
+          searchable={true}
+        />
+      </DashboardCard>
+
+      <AddExpenseDialog
+        initial={editingExpense}
+        isOpen={isAddExpenseOpen}
+        onClose={() => setIsAddExpenseOpen(false)}
+        onAddExpense={handleAddExpense}
+      />
+
+      {/* Delete confirm dialog */}
+      <Dialog open={isDeleteDialogOpen} onOpenChange={setIsDeleteDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Удалить расход</DialogTitle>
+          </DialogHeader>
+          <div className="py-4">
+            Вы уверены, что хотите удалить расход{' '}
+            <span className="font-bold">{expenseToDelete?.title}</span> ({expenseToDelete?.category})?
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button variant="outline" onClick={() => setIsDeleteDialogOpen(false)}>Отмена</Button>
+            <Button variant="destructive" onClick={handleDeleteExpense}>Удалить</Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+    </PageContainer>
+  );
+};
+
+export default Expenses;

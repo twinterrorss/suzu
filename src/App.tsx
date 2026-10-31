@@ -1,0 +1,88 @@
+
+import { Toaster } from "@/components/ui/toaster";
+import { Toaster as Sonner } from "@/components/ui/sonner";
+import { TooltipProvider } from "@/components/ui/tooltip";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { BrowserRouter, Routes, Route } from "react-router-dom";
+import { AuthProvider } from "@/contexts/AuthContext";
+import { DemoModeProvider } from "@/contexts/DemoModeContext";
+import ProtectedRoute from "@/components/auth/ProtectedRoute";
+
+// Import pages
+import { lazy, Suspense } from "react";
+import ResetPassword from "./pages/ResetPassword";
+const Dashboard = lazy(() => import("./pages/Dashboard"));
+const Sales = lazy(() => import("./pages/Sales"));
+const Expenses = lazy(() => import("./pages/Expenses"));
+const Transactions = lazy(() => import("./pages/Transactions"));
+const Invoices = lazy(() => import("./pages/Invoices"));
+const Clients = lazy(() => import("./pages/Clients"));
+const Reports = lazy(() => import("./pages/Reports"));
+const Employees = lazy(() => import("./pages/Employees"));
+const Payroll = lazy(() => import("./pages/Payroll"));
+const Taxes = lazy(() => import("./pages/Taxes"));
+const Settings = lazy(() => import("./pages/Settings"));
+const Categories = lazy(() => import("./pages/Categories"));
+const TMZ = lazy(() => import("./pages/TMZ"));
+const Inventory = lazy(() => import("./pages/Inventory"));
+const PowerOfAttorney = lazy(() => import("./pages/PowerOfAttorney"));
+const SignIn = lazy(() => import("./pages/SignIn"));
+const SignUp = lazy(() => import("./pages/SignUp"));
+const NotFound = lazy(() => import("./pages/NotFound"));
+import LandingPage from "./pages/LandingPage";
+const LogoGenPage = lazy(() => import("./pages/LogoGenPage"));
+const KazakhstanTax = lazy(() => import("./pages/KazakhstanTax"));
+const ChartOfAccounts = lazy(() => import("./pages/ChartOfAccounts"));
+const EmailVerification = lazy(() => import("./pages/EmailVerification"));
+import { GoogleAnalytics } from "./components/analytics/GoogleAnalytics";
+
+const queryClient = new QueryClient();
+
+function App() {
+  return (
+    <QueryClientProvider client={queryClient}>
+      <TooltipProvider>
+        <BrowserRouter>
+          <AuthProvider>
+            <DemoModeProvider>
+              {import.meta.env.VITE_GA_ID && <GoogleAnalytics trackingId={import.meta.env.VITE_GA_ID} />}
+              <Toaster />
+              <Sonner />
+              <Suspense fallback={<div className="p-8 text-center">Загрузка…</div>}><Routes>
+                <Route path="/" element={<LandingPage />} />
+                <Route path="/landing" element={<LandingPage />} />
+                <Route path="/logo-generator" element={<LogoGenPage />} />
+                <Route path="/reset-password" element={<ResetPassword />} />
+                <Route path="/signin" element={<SignIn />} />
+                <Route path="/signup" element={<SignUp />} />
+                <Route path="/verify-email" element={<EmailVerification />} />
+                
+                <Route path="/dashboard" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
+                <Route path="/sales" element={<ProtectedRoute><Sales /></ProtectedRoute>} />
+                <Route path="/expenses" element={<ProtectedRoute><Expenses /></ProtectedRoute>} />
+                <Route path="/transactions" element={<ProtectedRoute><Transactions /></ProtectedRoute>} />
+                <Route path="/invoices" element={<ProtectedRoute><Invoices /></ProtectedRoute>} />
+                <Route path="/clients" element={<ProtectedRoute><Clients /></ProtectedRoute>} />
+                <Route path="/reports" element={<ProtectedRoute><Reports /></ProtectedRoute>} />
+                <Route path="/employees" element={<ProtectedRoute><Employees /></ProtectedRoute>} />
+                <Route path="/payroll" element={<ProtectedRoute><Payroll /></ProtectedRoute>} />
+                <Route path="/taxes" element={<ProtectedRoute><Taxes /></ProtectedRoute>} />
+                <Route path="/kazakhstan-tax" element={<ProtectedRoute><KazakhstanTax /></ProtectedRoute>} />
+                <Route path="/chart-of-accounts" element={<ProtectedRoute><ChartOfAccounts /></ProtectedRoute>} />
+                <Route path="/settings" element={<ProtectedRoute><Settings /></ProtectedRoute>} />
+                <Route path="/categories" element={<ProtectedRoute><Categories /></ProtectedRoute>} />
+                <Route path="/tmz" element={<ProtectedRoute><TMZ /></ProtectedRoute>} />
+                <Route path="/inventory" element={<ProtectedRoute><Inventory /></ProtectedRoute>} />
+                <Route path="/power-of-attorney" element={<ProtectedRoute><PowerOfAttorney /></ProtectedRoute>} />
+                
+                <Route path="*" element={<NotFound />} />
+              </Routes></Suspense>
+            </DemoModeProvider>
+          </AuthProvider>
+        </BrowserRouter>
+      </TooltipProvider>
+    </QueryClientProvider>
+  );
+}
+
+export default App;

@@ -1,0 +1,149 @@
+{
+  "status": "pending_accountant_review",
+  "scope": "2026 resident, full month, general-regime legal entity; expected values are draft outputs from the implementation, not accountant-approved",
+  "cases": [
+    {
+      "id": "zero",
+      "input": {
+        "grossSalary": 0
+      },
+      "expected": {
+        "grossSalary": 0,
+        "pensionContribution": 0,
+        "incomeTax": 0,
+        "socialTax": 0,
+        "socialContributions": 0,
+        "osmsContribution": 0,
+        "employerOsms": 0,
+        "employerPension": 0,
+        "totalDeductions": 0,
+        "netSalary": 0,
+        "taxableIncome": 0,
+        "year": 2026
+      }
+    },
+    {
+      "id": "standard-350000",
+      "input": {
+        "grossSalary": 350000
+      },
+      "expected": {
+        "grossSalary": 350000,
+        "pensionContribution": 35000,
+        "incomeTax": 17825,
+        "socialTax": 18480,
+        "socialContributions": 15750,
+        "osmsContribution": 7000,
+        "employerOsms": 10500,
+        "employerPension": 12250,
+        "totalDeductions": 59825,
+        "netSalary": 290175,
+        "taxableIncome": 178250,
+        "year": 2026
+      }
+    },
+    {
+      "id": "without-deduction",
+      "input": {
+        "grossSalary": 350000,
+        "applyBasicDeduction": false
+      },
+      "expected": {
+        "grossSalary": 350000,
+        "pensionContribution": 35000,
+        "incomeTax": 30800,
+        "socialTax": 18480,
+        "socialContributions": 15750,
+        "osmsContribution": 7000,
+        "employerOsms": 10500,
+        "employerPension": 12250,
+        "totalDeductions": 72800,
+        "netSalary": 277200,
+        "taxableIncome": 308000,
+        "year": 2026
+      }
+    },
+    {
+      "id": "progressive-threshold",
+      "input": {
+        "grossSalary": 5000000,
+        "taxableIncomeYearToDate": 36761500
+      },
+      "expected": {
+        "grossSalary": 5000000,
+        "pensionContribution": 425000,
+        "incomeTax": 661637.5,
+        "socialTax": 272460,
+        "socialContributions": 29750,
+        "osmsContribution": 34000,
+        "employerOsms": 102000,
+        "employerPension": 148750,
+        "totalDeductions": 1120637.5,
+        "netSalary": 3879362.5,
+        "taxableIncome": 4411250,
+        "year": 2026
+      }
+    },
+    {
+      "id": "decimal-income",
+      "input": {
+        "grossSalary": 123456.78
+      },
+      "expected": {
+        "grossSalary": 123456.78,
+        "pensionContribution": 12345.68,
+        "incomeTax": 0,
+        "socialTax": 6518.52,
+        "socialContributions": 5555.56,
+        "osmsContribution": 2469.14,
+        "employerOsms": 3703.7,
+        "employerPension": 4320.99,
+        "totalDeductions": 14814.82,
+        "netSalary": 108641.96,
+        "taxableIncome": 0,
+        "year": 2026
+      }
+    },
+    {
+      "id": "minimum-wage",
+      "input": {
+        "grossSalary": 85000
+      },
+      "expected": {
+        "grossSalary": 85000,
+        "pensionContribution": 8500,
+        "incomeTax": 0,
+        "socialTax": 4488,
+        "socialContributions": 4250,
+        "osmsContribution": 1700,
+        "employerOsms": 2550,
+        "employerPension": 2975,
+        "totalDeductions": 10200,
+        "netSalary": 74800,
+        "taxableIncome": 0,
+        "year": 2026
+      }
+    },
+    {
+      "id": "without-employer-pension",
+      "input": {
+        "grossSalary": 350000,
+        "employerPensionEligible": false
+      },
+      "expected": {
+        "grossSalary": 350000,
+        "pensionContribution": 35000,
+        "incomeTax": 17825,
+        "socialTax": 18480,
+        "socialContributions": 15750,
+        "osmsContribution": 7000,
+        "employerOsms": 10500,
+        "employerPension": 0,
+        "totalDeductions": 59825,
+        "netSalary": 290175,
+        "taxableIncome": 178250,
+        "year": 2026
+      }
+    }
+  ]
+}
