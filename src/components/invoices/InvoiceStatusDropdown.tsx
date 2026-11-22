@@ -26,7 +26,11 @@ const InvoiceStatusDropdown: React.FC<Props> = ({ id, status }) => {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <button className="focus:outline-hidden bg-transparent border-0">
+        <button
+          type="button"
+          className="focus:outline-hidden bg-transparent border-0"
+          onClick={(event) => event.stopPropagation()}
+        >
           <span
             className={`px-2 py-1 rounded-full text-xs cursor-pointer relative flex items-center gap-2 ${
               STATUS_OPTIONS.find((s) => s.label === status)?.color ||
@@ -39,12 +43,16 @@ const InvoiceStatusDropdown: React.FC<Props> = ({ id, status }) => {
           </span>
         </button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="z-50 bg-white">
+      <DropdownMenuContent
+        align="end"
+        className="z-50 bg-white"
+        onClick={(event) => event.stopPropagation()}
+      >
         {STATUS_OPTIONS.map((option) => (
           <DropdownMenuItem
             key={option.label}
             disabled={isPending || status === option.label}
-            onClick={() => {
+            onSelect={() => {
               if (status !== option.label) mutate({ id, status: option.label });
             }}
           >

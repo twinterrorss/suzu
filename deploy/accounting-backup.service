@@ -1,5 +1,5 @@
 [Unit]
-Description=Accounting app encrypted off-server backup
+Description=Suzu encrypted off-server backup
 After=network-online.target docker.service
 Wants=network-online.target
 

@@ -1,0 +1,11 @@
+/var/log/accounting-app/ops.log {
+    daily
+    rotate 7
+    maxsize 10M
+    compress
+    delaycompress
+    missingok
+    notifempty
+    create 0600 root root
+    su root root
+}

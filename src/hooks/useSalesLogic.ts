@@ -30,7 +30,7 @@ const mockSales: Sale[] = [
 ];
 
 export function useSalesLogic() {
-  const [allSales, setAllSales] = useCollection<Sale>('sales', mockSales);
+  const [allSales, setAllSales, query] = useCollection<Sale>('sales', mockSales);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingSale, setEditingSale] = useState<Sale | null>(null);
   const [viewingSale, setViewingSale] = useState<Sale | null>(null);
@@ -131,6 +131,7 @@ export function useSalesLogic() {
 
   return {
     sales,
+    query,
     dialogOpen,
     setDialogOpen,
     editingSale,

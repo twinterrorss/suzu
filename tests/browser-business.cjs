@@ -66,7 +66,7 @@ const B = '00000000-0000-4000-8000-000000000002';
           }
           unexpected.push(method + ' ' + url.pathname);
           return response(route, {message:'Unexpected test route'}, 500);
-        } catch (error) { return response(route, { message: error.message, code: error.code }, error.code === '40001' ? 409 : 400); }
+        } catch (error) { return response(route, { message: error.message, code: error.code }, error.code === 'PT409' ? 409 : 400); }
       };
       const next = serial.then(task); serial = next.catch(() => {}); return next;
     }
@@ -75,8 +75,23 @@ const B = '00000000-0000-4000-8000-000000000002';
     const dialog = page.getByRole('dialog').filter({has:page.getByRole('heading')});
     const open = async route => { await page.goto(APP_URL + route); await page.locator('main').waitFor(); };
     const records = async name => (await db.query('SELECT records FROM public.user_collections WHERE name=$1', [name])).rows[0]?.records ?? [];
+    const expectSalesSummary = async (target, total, invoiceNumber) => {
+      const summary = target.getByRole('region', {name:'Сводка продаж', exact:true});
+      const recent = target.getByRole('region', {name:'Последние продажи', exact:true});
+      await summary.waitFor();
+      assert.equal((await summary.getByLabel('Общая сумма продаж', {exact:true}).innerText()).replace(/\s/g, ' '), total);
+      if (invoiceNumber) {
+        await recent.getByText(invoiceNumber, {exact:true}).waitFor();
+        assert.equal((await recent.getByText(total, {exact:true}).innerText()).replace(/\s/g, ' '), total);
+      } else {
+        await recent.getByText('За выбранный период нет продаж.', {exact:true}).waitFor();
+      }
+    };
 
     await open('/sales');
+    await expectSalesSummary(page, '0 ₸');
+    assert.doesNotMatch(await page.locator('main').innerText(), /ИНВ-2023-|Технологические Решения|Глобальные Инновации|Акме Корпорация/);
+    console.log('PASS empty authenticated sales summary has zero total and no mock sales');
     await page.getByRole('button', {name:'Добавить продажу', exact:true}).click();
     await dialog.getByLabel('Номер счета *', {exact:true}).fill('TEST-001');
     await dialog.getByLabel('Клиент', {exact:false}).fill('Тестовый клиент');
@@ -91,8 +106,27 @@ const B = '00000000-0000-4000-8000-000000000002';
     await dialog.getByRole('button', {name:'Добавить', exact:true}).dblclick();
     await dialog.waitFor({state:'hidden'});
     assert.equal((await records('sales')).length, 1, 'double click creates one sale');
-    await page.reload(); await page.getByText('TEST-001', {exact:true}).waitFor();
+    await expectSalesSummary(page, '12 500 ₸', 'TEST-001');
+    await page.reload(); await page.getByRole('cell', {name:'TEST-001', exact:true}).waitFor();
+    await expectSalesSummary(page, '12 500 ₸', 'TEST-001');
     console.log('PASS sales: failed save retains draft, retry, double-click, reload through SQL');
+
+    await page.getByRole('cell', {name:'TEST-001', exact:true}).click();
+    await dialog.getByRole('heading', {name:'Детали продажи', exact:true}).waitFor();
+    await dialog.getByRole('button', {name:'Close', exact:true}).click();
+    const saleRow = page.getByRole('row').filter({hasText:'TEST-001'});
+    await saleRow.hover(); await saleRow.getByRole('button', {name:'Действия', exact:true}).click();
+    await page.getByRole('menuitem', {name:'Редактировать', exact:true}).click();
+    await dialog.getByRole('heading', {name:'Редактировать продажу', exact:true}).waitFor();
+    assert.equal(await page.locator('[role="dialog"]').count(), 1, 'Editing must not also open the sale details');
+    await dialog.getByLabel('Сумма (₸) *', {exact:true}).fill('23456.78');
+    await dialog.getByRole('button', {name:'Сохранить изменения', exact:true}).click();
+    await dialog.waitFor({state:'hidden'});
+    await expectSalesSummary(page, '23 456,78 ₸', 'TEST-001');
+    await page.reload(); await saleRow.getByText('23456.78 ₸', {exact:true}).waitFor();
+    await expectSalesSummary(page, '23 456,78 ₸', 'TEST-001');
+    assert.equal((await records('sales'))[0].amount, 23456.78);
+    console.log('PASS sale row opens details; edit menu opens only editor and persists through SQL/reload');
 
     await open('/expenses'); await page.getByRole('button', {name:'Добавить расход', exact:true}).click();
     await dialog.getByLabel('Название', {exact:true}).fill('Тестовый расход');
@@ -113,6 +147,25 @@ const B = '00000000-0000-4000-8000-000000000002';
     await dialog.getByRole('button', {name:'Создать', exact:true}).click(); await dialog.waitFor({state:'hidden'});
     await page.reload(); await page.getByText('INVOICE-001', {exact:true}).waitFor();
     console.log('PASS invoices: create and reload through SQL');
+
+    const invoiceRow = page.getByRole('row').filter({hasText:'INVOICE-001'});
+    await invoiceRow.getByRole('button', {name:'Не оплачен', exact:true}).click();
+    await page.getByRole('menuitem', {name:'Оплачен', exact:true}).waitFor();
+    assert.equal(await page.locator('[role="dialog"]').count(), 0, 'Opening the status menu must not open invoice preview');
+    await page.getByRole('menuitem', {name:'Оплачен', exact:true}).click();
+    await invoiceRow.getByRole('button', {name:'Оплачен', exact:true}).waitFor();
+    assert.equal(await page.locator('[role="dialog"]').count(), 0, 'Changing status must not open invoice preview');
+    await page.reload(); await invoiceRow.getByRole('button', {name:'Оплачен', exact:true}).waitFor();
+    assert.equal((await db.query("SELECT status FROM public.invoices WHERE number='INVOICE-001'")).rows[0].status, 'Оплачен');
+    await invoiceRow.getByRole('cell', {name:'INVOICE-001', exact:true}).click();
+    await dialog.getByRole('heading', {name:'Счет № INVOICE-001', exact:true}).waitFor();
+    await dialog.getByRole('button', {name:'Закрыть', exact:true}).click();
+    await invoiceRow.getByRole('button', {name:'Оплачен', exact:true}).press('Enter');
+    await page.getByRole('menuitem', {name:'Не оплачен', exact:true}).press('Enter');
+    await invoiceRow.getByRole('button', {name:'Не оплачен', exact:true}).waitFor();
+    assert.equal(await page.locator('[role="dialog"]').count(), 0, 'Keyboard status selection must not open preview');
+    assert.equal((await db.query("SELECT status FROM public.invoices WHERE number='INVOICE-001'")).rows[0].status, 'Не оплачен');
+    console.log('PASS invoice status mouse/keyboard selection, SQL persistence and ordinary row preview');
 
     await open('/employees'); await page.getByRole('button', {name:'Добавить сотрудника', exact:true}).click();
     await dialog.getByLabel('ФИО', {exact:true}).fill('Тестовый Сотрудник');
@@ -151,6 +204,7 @@ const B = '00000000-0000-4000-8000-000000000002';
     await seedSession(second, {id:B, email:'second@example.test'});
     await installMockNetwork(second, routeApi);
     const other = await second.newPage(); await other.goto(APP_URL + '/sales'); await other.locator('main').waitFor();
+    await expectSalesSummary(other, '0 ₸');
     assert.equal(await other.getByText('TEST-001', {exact:true}).count(), 0);
     const denied = await other.evaluate(async ({projectUrl, owner}) => {
       const key = Object.keys(localStorage).find(key => key.startsWith('sb-') && key.endsWith('-auth-token'));
@@ -159,6 +213,16 @@ const B = '00000000-0000-4000-8000-000000000002';
       return result.status;
     }, {projectUrl, owner:A});
     assert.equal(denied, 400, 'SQL denies forged owner from second browser');
+
+    await open('/sales'); await saleRow.waitFor();
+    await saleRow.getByRole('button', {name:'Действия', exact:true}).press('Enter');
+    await page.getByRole('menuitem', {name:'Удалить', exact:true}).press('Enter');
+    await page.getByRole('cell', {name:'TEST-001', exact:true}).waitFor({state:'hidden'});
+    assert.equal(await page.locator('[role="dialog"]').count(), 0, 'Deleting from the keyboard menu must not open sale details');
+    assert.equal((await records('sales')).length, 0);
+    await expectSalesSummary(page, '0 ₸');
+    await page.reload(); await expectSalesSummary(page, '0 ₸');
+    console.log('PASS sale keyboard menu deletion persists without opening details; summary resets after reload');
     assert.ok(saves >= 7);
     assert.deepEqual(errors, []); assert.deepEqual(unexpected, []); assert.deepEqual(blocked, []);
     console.log('PASS two browser accounts: other company invisible and forged write denied');

@@ -132,15 +132,15 @@ const PowerOfAttorney = () => {
   return (
     <PageContainer>
       <div className="space-y-6">
-        <div className="flex items-center justify-between">
-          <div>
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="min-w-0">
             <h1 className="text-3xl font-bold tracking-tight">Доверенность на получение товара</h1>
             <p className="text-muted-foreground mt-2">
               Управление доверенностями на получение товарно-материальных ценностей
             </p>
           </div>
           <CreateDocumentDialog>
-            <Button className="flex items-center gap-2">
+            <Button className="flex w-full shrink-0 items-center gap-2 sm:w-auto">
               <PlusCircle className="h-4 w-4" />
               Создать доверенность
             </Button>

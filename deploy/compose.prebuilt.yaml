@@ -1,0 +1,18 @@
+# Use after compose.yaml when dist/ was built on the developer's computer.
+# Requires Compose >= 2.24.4. No Node build runs on the VPS.
+services:
+  web:
+    image: ${CADDY_IMAGE:-caddy:2-alpine}
+    build: !reset null
+    environment:
+      GOMAXPROCS: '1'
+      GOMEMLIMIT: 64MiB
+    volumes:
+      - ../dist:/srv:ro
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+    healthcheck:
+      test: ['CMD', 'wget', '-q', '-O', '/dev/null', 'http://127.0.0.1:8099/healthz']
+      interval: 30s
+      timeout: 5s
+      start_period: 15s
+      retries: 3

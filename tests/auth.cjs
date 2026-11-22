@@ -41,6 +41,19 @@ test('auth validation shares password rules and keeps provider secrets out of me
   assert.match(flow.authErrorText({status:429},'resend'),/Слишком много/);
 });
 
+test('recovery form follows the current unexpired session AMR, not a standalone local flag',()=>{
+  const now=1700000000000,user={id:'recovery-user'};
+  const session=claims=>({user,access_token:'header.'+Buffer.from(JSON.stringify(claims)).toString('base64url')+'.signature'});
+  const claims={sub:user.id,exp:now/1000+3600,amr:[{method:'recovery',timestamp:now/1000}]};
+  assert.equal(flow.isPasswordRecoverySession(session(claims),now),true);
+  assert.equal(flow.isPasswordRecoverySession(session({...claims,amr:[{method:'password'}]}),now),false);
+  assert.equal(flow.isPasswordRecoverySession(session({...claims,sub:'another-user'}),now),false);
+  assert.equal(flow.isPasswordRecoverySession(session({...claims,exp:now/1000}),now),false);
+  assert.equal(flow.isPasswordRecoverySession(session({...claims,amr:[null,{},'recovery']}),now),false);
+  assert.equal(flow.isPasswordRecoverySession({...session(claims),access_token:'malformed'},now),false);
+  assert.equal(flow.isPasswordRecoverySession(null,now),false);
+});
+
 test('render failure shows a recovery screen without rendering exception details',()=>{
   const React=require('react'),{create,act}=require('react-test-renderer');
   const Boundary=require('../src/components/AppErrorBoundary.tsx').default;

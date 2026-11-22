@@ -14,6 +14,7 @@ import { useSalesLogic } from '@/hooks/useSalesLogic';
 const Sales = () => {
   const {
     sales,
+    query,
     dialogOpen,
     setDialogOpen,
     viewingSale,
@@ -49,7 +50,13 @@ const Sales = () => {
         </Button>
       </div>
       
-      <SalesSummaryCards />
+      {query.isLoading ? <p role="status" className="mb-6">Загрузка продаж…</p> : query.error ? (
+        <div role="alert" className="mb-6">
+          Не удалось загрузить продажи. <Button variant="outline" onClick={() => void query.refetch()}>Повторить</Button>
+        </div>
+      ) : (
+        <SalesSummaryCards sales={sales} periodLabel={dateRange.from || dateRange.to ? 'Выбранный период' : 'За всё время'} />
+      )}
       
       <SalesDateRangeFilter
         dateRange={dateRange}
@@ -58,14 +65,14 @@ const Sales = () => {
         setIsCalendarOpen={setIsCalendarOpen}
       />
 
-      <DashboardCard title="Все продажи">
+      {!query.isLoading && !query.error && <DashboardCard title="Все продажи">
         <SalesTable
           sales={sales}
           onEdit={handleEditClick}
           onDelete={handleDeleteSale}
           onView={handleViewSale}
         />
-      </DashboardCard>
+      </DashboardCard>}
 
       <SaleDialog
         open={dialogOpen}

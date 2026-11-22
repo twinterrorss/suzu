@@ -9,6 +9,8 @@ import { PlusCircle, Search, Edit, Trash, Package, FileText, ArrowUpDown } from 
 import { Label } from '@/components/ui/label';
 import { toast } from 'sonner';
 import { useDemoMode, useDemoSaveBlocker } from "@/contexts/demo";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { downloadCsv, printTable } from '@/utils/exportData';
 
 export interface InventoryItem {
   id: string;
@@ -22,15 +24,25 @@ export interface InventoryItem {
   status: 'В наличии' | 'Мало' | 'Нет в наличии';
 }
 
-// Tree structure helper for demo
 function groupItemsByCategory(items: InventoryItem[]) {
-  const map: { [cat: string]: InventoryItem[] } = {};
+  const map = new Map<string, InventoryItem[]>();
   items.forEach(item => {
-    if (!map[item.category]) map[item.category] = [];
-    map[item.category].push(item);
+    const group = map.get(item.category) ?? [];
+    group.push(item);
+    map.set(item.category, group);
   });
-  return map;
+  return [...map.entries()].sort(([first], [second]) => first.localeCompare(second, 'ru'));
 }
+
+const sortOptions = [
+  { value: 'code', label: 'Код: по возрастанию' },
+  { value: 'name', label: 'Название: А–Я' },
+  { value: 'name-desc', label: 'Название: Я–А' },
+  { value: 'quantity', label: 'Количество: сначала меньше' },
+  { value: 'quantity-desc', label: 'Количество: сначала больше' },
+  { value: 'value-desc', label: 'Стоимость: сначала больше' },
+] as const;
+type InventorySort = typeof sortOptions[number]['value'];
 
 const demoItems: InventoryItem[] = [
   { id: "61", code: "LAM-01", name: "Ламинат Дуб", category: "Ламинат", quantity: 12, price: 3500, value: 42000, color: "Светлый дуб", status: "В наличии" },
@@ -101,11 +113,12 @@ const initialItems: InventoryItem[] = [
 const Inventory = () => {
   const { isDemo } = useDemoMode();
   // State for live mode
-  const [items, setItems] = useCollection<InventoryItem>('inventory', demoItems);
+  const [items, setItems, inventoryQuery] = useCollection<InventoryItem>('inventory', demoItems);
   // Make in-memory state immutable in demo mode (no mutating functions will update demo)
   const [editingId, setEditingId] = useState<string | null>(null);
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
+  const [sortBy, setSortBy] = useState<InventorySort>('code');
   const [newItem, setNewItem] = useState({
     code: '',
     name: '',
@@ -177,11 +190,23 @@ const Inventory = () => {
 
   const handleAddItem = blockSave(handleAddItemLogic);
 
-  const filteredItems = items.filter(item => 
-    item.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    item.code.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    item.category.toLowerCase().includes(searchTerm.toLowerCase())
+  const search = searchTerm.trim().toLocaleLowerCase('ru');
+  const filteredItems = items.filter(item =>
+    item.name.toLocaleLowerCase('ru').includes(search) ||
+    item.code.toLocaleLowerCase('ru').includes(search) ||
+    item.category.toLocaleLowerCase('ru').includes(search)
   );
+  const compareItems = (first: InventoryItem, second: InventoryItem) => {
+    const byCode = first.code.localeCompare(second.code, 'ru', { numeric: true });
+    switch (sortBy) {
+      case 'name': return first.name.localeCompare(second.name, 'ru') || byCode;
+      case 'name-desc': return second.name.localeCompare(first.name, 'ru') || byCode;
+      case 'quantity': return first.quantity - second.quantity || byCode;
+      case 'quantity-desc': return second.quantity - first.quantity || byCode;
+      case 'value-desc': return second.value - first.value || byCode;
+      default: return byCode;
+    }
+  };
 
   const totalInventoryValue = items.reduce((total, item) => total + item.value, 0);
   const totalItems = items.reduce((total, item) => total + item.quantity, 0);
@@ -196,7 +221,7 @@ const Inventory = () => {
         setItemToDelete(null);
         return;
       }
-      setItems(items.filter(item => item.id !== itemToDelete.id));
+      if (!(await setItems(rows => rows.filter(item => item.id !== itemToDelete.id)))) return;
       toast.success('Товар удалён');
     }
     setIsDeleteDialogOpen(false);
@@ -204,7 +229,14 @@ const Inventory = () => {
   };
   const handleDeleteInventoryItem = useDemoSaveBlocker()(handleDeleteInventoryItemLogic);
 
-  const grouped = groupItemsByCategory(items);
+  const grouped = groupItemsByCategory(filteredItems.sort(compareItems));
+  const visibleItems = grouped.flatMap(([, rows]) => rows);
+  const reportDisabled = inventoryQuery.isFetching || inventoryQuery.isError || !visibleItems.length;
+  const report = {
+    title: 'Инвентарь' + (searchTerm.trim() ? ` — ${searchTerm.trim()}` : ''),
+    headers: ['Код', 'Название', 'Категория', 'Цвет', 'Количество', 'Цена, ₸', 'Стоимость, ₸', 'Статус'],
+    rows: visibleItems.map(item => [item.code, item.name, item.category, item.color, item.quantity, item.price, item.value, item.status]),
+  };
 
   return (
     <PageContainer>
@@ -248,16 +280,36 @@ const Inventory = () => {
             />
           </div>
           <div className="flex gap-2">
-            <Button variant="outline" size="sm" className="flex items-center gap-2">
-              <FileText className="h-4 w-4" />
-              <span>Отчет</span>
-            </Button>
-            <Button variant="outline" size="sm" className="flex items-center gap-2">
-              <ArrowUpDown className="h-4 w-4" />
-              <span>Сортировать</span>
-            </Button>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline" size="sm" disabled={reportDisabled}>
+                  <FileText className="h-4 w-4" />
+                  Отчет
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem disabled={reportDisabled} onSelect={() => { if (!reportDisabled) downloadCsv(report); }}>CSV для Excel</DropdownMenuItem>
+                <DropdownMenuItem disabled={reportDisabled} onSelect={() => { if (!reportDisabled) printTable(report); }}>Печать / PDF</DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline" size="sm">
+                  <ArrowUpDown className="h-4 w-4" />
+                  Сортировать
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuRadioGroup value={sortBy} onValueChange={value => setSortBy(value as InventorySort)}>
+                  {sortOptions.map(option => <DropdownMenuRadioItem key={option.value} value={option.value}>{option.label}</DropdownMenuRadioItem>)}
+                </DropdownMenuRadioGroup>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
         </div>
+        <p className="text-sm text-muted-foreground mb-4">Внутри каждой категории: {sortOptions.find(option => option.value === sortBy)?.label}. В отчет входят показанные товары.</p>
+        {inventoryQuery.isFetching && <p role="status" className="mb-4">Загрузка инвентаря…</p>}
+        {inventoryQuery.isError && <p role="alert" className="mb-4">Не удалось загрузить инвентарь. <button className="underline" onClick={() => void inventoryQuery.refetch()}>Повторить</button></p>}
         
         <div className="overflow-x-auto">
           <table className="w-full">
@@ -275,7 +327,7 @@ const Inventory = () => {
               </tr>
             </thead>
             <tbody>
-              {Object.entries(grouped).map(([category, itemList]) => (
+              {grouped.map(([category, itemList]) => (
                 <React.Fragment key={category}>
                   <tr className="bg-gray-100 border-b">
                     <td colSpan={9} className="py-2 font-semibold">{category}</td>
@@ -321,7 +373,7 @@ const Inventory = () => {
                   ))}
                 </React.Fragment>
               ))}
-              {filteredItems.length === 0 && (
+              {!inventoryQuery.isFetching && !inventoryQuery.isError && visibleItems.length === 0 && (
                 <tr>
                   <td colSpan={9} className="py-6 text-center text-gray-500">
                     Товары не найдены

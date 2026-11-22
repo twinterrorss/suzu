@@ -1,4 +1,4 @@
-name: Verify Accounting app
+name: Verify Suzu
 on:
   push:
   pull_request:

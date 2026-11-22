@@ -1,6 +1,6 @@
 import { useCollection } from '@/hooks/useCollection';
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { useTransactionFilters } from "@/hooks/useTransactionFilters";
 import { useDemoSaveBlocker, useDemoMode } from "@/contexts/demo";
@@ -135,7 +135,8 @@ export function useTransactionsLogic() {
   const { user } = useAuth();
 
   // Only use mockTransactions in demo mode, otherwise empty at first login
-  const [transactions, setTransactions] = useCollection<Transaction>('transactions', mockTransactions);
+  const [transactions, setTransactions, transactionsQuery] = useCollection<Transaction>('transactions', mockTransactions);
+  const [searchQuery, setSearchQuery] = useState("");
   const [showNewTransactionDialog, setShowNewTransactionDialog] = useState(false);
   const [transactionBeingEdited, setTransactionBeingEdited] = useState<Transaction | null>(null);
   const [transactionToDelete, setTransactionToDelete] = useState<Transaction | null>(null);
@@ -147,9 +148,19 @@ export function useTransactionsLogic() {
   const {
     filters,
     setFilters,
-    handleClearFilters,
+    handleClearFilters: clearFilters,
     filteredTransactions,
   } = useTransactionFilters(transactions);
+
+  // Keep table search and exports on the same rows, including after filtering.
+  const visibleTransactions = useMemo(() => filteredTransactions.filter(transaction =>
+    Object.values(transaction).some(value => value != null && String(value).toLowerCase().includes(searchQuery.toLowerCase()))
+  ), [filteredTransactions, searchQuery]);
+
+  const handleClearFilters = () => {
+    clearFilters();
+    setSearchQuery("");
+  };
 
   const resetForm = () => {
     setFormData(getInitialFormData());
@@ -222,6 +233,10 @@ export function useTransactionsLogic() {
     transactions,
     setTransactions,
     filteredTransactions,
+    visibleTransactions,
+    transactionsQuery,
+    searchQuery,
+    setSearchQuery,
     filters,
     setFilters,
     handleClearFilters,

@@ -87,7 +87,7 @@ const Sidebar = ({isCollapsed,onToggleCollapsed}:{isCollapsed:boolean;onToggleCo
       >
         {/* Header */}
         <div className="p-4 pl-16 md:pl-4 border-b border-gray-200 flex items-center justify-between">
-          <h2 className={cn("text-lg font-semibold text-gray-800",isCollapsed&&"md:hidden")}>Accounting app</h2>
+          <h2 className={cn("text-lg font-semibold text-gray-800",isCollapsed&&"md:hidden")}>Suzu</h2>
           <Button
             variant="ghost"
             size="sm"

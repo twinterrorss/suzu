@@ -1,6 +1,7 @@
 import React from "react";
 import DataTable from "@/components/ui/DataTable";
-import { Eye, Edit, Trash, ArrowUpRight, ArrowDownLeft } from "lucide-react";
+import { Eye, Edit, Trash, ArrowUpRight, ArrowDownLeft, Search } from "lucide-react";
+import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 
@@ -19,6 +20,8 @@ interface TransactionTableProps {
   transactions: Transaction[];
   onEdit: (t: Transaction) => void;
   onDelete: (t: Transaction) => void;
+  searchQuery: string;
+  onSearchChange: (value: string) => void;
 }
 
 const formatCurrency = (amount: number): string => {
@@ -42,6 +45,8 @@ const TransactionTable: React.FC<TransactionTableProps> = ({
   transactions,
   onEdit,
   onDelete,
+  searchQuery,
+  onSearchChange,
 }) => {
   const columns = [
     {
@@ -131,22 +136,25 @@ const TransactionTable: React.FC<TransactionTableProps> = ({
     },
   ];
 
-  if (!transactions.length) {
-    return (
-      <div className="p-6 text-center text-muted-foreground text-sm">
-        Нет операций. Добавьте первую операцию, чтобы начать учет!
-      </div>
-    );
-  }
-
   return (
-    <DataTable
-      data={transactions}
-      columns={columns}
-      actions={actions}
-      keyField="id"
-      searchable
-    />
+    <div className="space-y-4">
+      <div className="relative w-full max-w-sm">
+        <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+        <Input
+          aria-label="Поиск операций"
+          placeholder="Поиск…"
+          value={searchQuery}
+          onChange={event => onSearchChange(event.target.value)}
+          className="pl-9"
+        />
+      </div>
+      <DataTable
+        data={transactions}
+        columns={columns}
+        actions={actions}
+        keyField="id"
+      />
+    </div>
   );
 };
 

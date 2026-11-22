@@ -96,7 +96,7 @@ function DataTable<T extends object>({
               <TableRow>
                 <TableCell
                   colSpan={columns.length + (actions ? 1 : 0)}
-                  className="h-24 text-center"
+                  className="h-24 text-left md:text-center"
                 >
                   Записи не найдены.
                 </TableCell>
@@ -133,10 +133,14 @@ function DataTable<T extends object>({
                             <span className="sr-only">Действия</span>
                           </Button>
                         </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end" className="w-[160px]">
+                        <DropdownMenuContent
+                          align="end"
+                          className="w-[160px]"
+                          onClick={(event) => event.stopPropagation()}
+                        >
                           {actions.map((action, index) => (
                             <React.Fragment key={action.label}>
-                              <DropdownMenuItem onClick={() => action.onClick(item)}>
+                              <DropdownMenuItem onSelect={() => action.onClick(item)}>
                                 {action.icon && <span className="mr-2">{action.icon}</span>}
                                 {action.label}
                               </DropdownMenuItem>

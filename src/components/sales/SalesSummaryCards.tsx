@@ -1,69 +1,65 @@
-
-import React from 'react';
 import DashboardCard from '@/components/dashboard/DashboardCard';
-import { getCurrentRuMonth } from '@/utils/ruMonthName';
+import type { Sale } from '@/hooks/useSalesLogic';
+import { parseBusinessDate } from '@/utils/dates';
 
-const SalesSummaryCards: React.FC = () => {
-  const currentMonth = getCurrentRuMonth();
+interface SalesSummaryCardsProps {
+  sales: Sale[];
+  periodLabel: string;
+}
+
+const currency = (amount: number) => `${amount.toLocaleString('ru-RU', { maximumFractionDigits: 2 })} ₸`;
+
+export default function SalesSummaryCards({ sales, periodLabel }: SalesSummaryCardsProps) {
+  const total = sales.reduce((sum, sale) => sum + sale.amount, 0);
+  const paid = sales.filter(sale => sale.status === 'оплачено').reduce((sum, sale) => sum + sale.amount, 0);
+  const pending = sales.filter(sale => sale.status === 'ожидание').reduce((sum, sale) => sum + sale.amount, 0);
+  const recent = [...sales].sort((a, b) => parseBusinessDate(b.date).getTime() - parseBusinessDate(a.date).getTime()).slice(0, 3);
 
   return (
     <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
-      <DashboardCard title="Сводка продаж" subtitle={currentMonth}>
-        <div className="text-3xl font-semibold mb-4">24,500 ₸</div>
-        <div className="space-y-4">
-          <div className="flex justify-between items-center">
-            <span className="text-sm text-gray-600">Счета</span>
-            <span className="font-medium">18,200 ₸</span>
-          </div>
-          <div className="flex justify-between items-center">
-            <span className="text-sm text-gray-600">Полученные платежи</span>
-            <span className="font-medium">15,300 ₸</span>
-          </div>
-          <div className="flex justify-between items-center">
-            <span className="text-sm text-gray-600">Ожидающие оплаты</span>
-            <span className="font-medium text-amber-600">2,900 ₸</span>
-          </div>
-        </div>
-      </DashboardCard>
-      
-      <DashboardCard title="Последние продажи">
-        <div className="space-y-4">
-          <div className="p-3 border rounded-md flex justify-between">
-            <div>
-              <div className="font-medium">ИНВ-2023-01</div>
-              <div className="text-sm text-gray-600">ТОО "Технологические Решения"</div>
+      <section aria-label="Сводка продаж">
+        <DashboardCard title="Сводка продаж" subtitle={periodLabel}>
+          <div className="text-3xl font-semibold mb-4" aria-label="Общая сумма продаж">{currency(total)}</div>
+          <div className="space-y-4">
+            <div className="flex justify-between items-center gap-3">
+              <span className="text-sm text-gray-600">Количество продаж</span>
+              <span className="font-medium">{sales.length}</span>
             </div>
-            <div className="text-right">
-              <div className="font-medium">3,450 ₸</div>
-              <div className="text-xs text-green-600">Оплачено</div>
+            <div className="flex justify-between items-center gap-3">
+              <span className="text-sm text-gray-600">Оплаченные продажи</span>
+              <span className="font-medium">{currency(paid)}</span>
+            </div>
+            <div className="flex justify-between items-center gap-3">
+              <span className="text-sm text-gray-600">Ожидающие оплаты</span>
+              <span className="font-medium text-amber-600">{currency(pending)}</span>
             </div>
           </div>
-          
-          <div className="p-3 border rounded-md flex justify-between">
-            <div>
-              <div className="font-medium">ИНВ-2023-02</div>
-              <div className="text-sm text-gray-600">ТОО "Глобальные Инновации"</div>
+        </DashboardCard>
+      </section>
+      <section aria-label="Последние продажи">
+        <DashboardCard title="Последние продажи">
+          {recent.length === 0 ? (
+            <p className="text-sm text-muted-foreground">За выбранный период нет продаж.</p>
+          ) : (
+            <div className="space-y-4">
+              {recent.map(sale => (
+                <div key={sale.id} className="p-3 border rounded-md flex justify-between gap-3">
+                  <div className="min-w-0 break-words">
+                    <div className="font-medium">{sale.invoiceNumber}</div>
+                    <div className="text-sm text-gray-600">{sale.client}</div>
+                  </div>
+                  <div className="text-right shrink-0">
+                    <div className="font-medium">{currency(sale.amount)}</div>
+                    <div className={`text-xs ${sale.status === 'оплачено' ? 'text-green-600' : 'text-amber-600'}`}>
+                      {sale.status === 'оплачено' ? 'Оплачено' : 'Ожидание'}
+                    </div>
+                  </div>
+                </div>
+              ))}
             </div>
-            <div className="text-right">
-              <div className="font-medium">2,800 ₸</div>
-              <div className="text-xs text-amber-600">Ожидание</div>
-            </div>
-          </div>
-          
-          <div className="p-3 border rounded-md flex justify-between">
-            <div>
-              <div className="font-medium">ИНВ-2023-03</div>
-              <div className="text-sm text-gray-600">ТОО "Акме Корпорация"</div>
-            </div>
-            <div className="text-right">
-              <div className="font-medium">1,950 ₸</div>
-              <div className="text-xs text-green-600">Оплачено</div>
-            </div>
-          </div>
-        </div>
-      </DashboardCard>
+          )}
+        </DashboardCard>
+      </section>
     </div>
   );
-};
-
-export default SalesSummaryCards;
+}

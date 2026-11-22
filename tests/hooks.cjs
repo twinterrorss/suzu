@@ -5,11 +5,11 @@ const {create,act}=require('react-test-renderer');
 const {QueryClient,QueryClientProvider}=require('@tanstack/react-query');
 const {mocks}=require('./load.cjs');
 const {collectionKey}=require('../src/lib/queryKeys.ts');
-let user={id:'alice'}, isDemo=false, reads=0, writes=0, rpcError=null;
+let user={id:'alice'}, isDemo=false, reads=0, writes=0, rpcError=null, collectionData=null;
 const toasts=[];
 const supabase={
- from(){reads++;const filters={};const builder={select(){return this;},eq(key,value){filters[key]=value;return this;},abortSignal(){return this;},maybeSingle:async()=>({data:null,error:null}),order:async()=>({data:[{id:filters.user_id}],error:null})};return builder;},
- rpc:async(name,args)=>{writes++;assert.equal(args.p_user_id,user.id);return {data:1,error:rpcError};},
+ from(){reads++;const filters={};const builder={select(){return this;},eq(key,value){filters[key]=value;return this;},abortSignal(){return this;},maybeSingle:async()=>({data:collectionData,error:null}),order:async()=>({data:[{id:filters.user_id}],error:null})};return builder;},
+ rpc:async(name,args)=>{writes++;assert.equal(args.p_user_id,user.id);return {data:args.p_revision+1,error:rpcError};},
  auth:{getSession:async()=>({data:{session:{user}}})}
 };
 mocks.set('@/integrations/supabase/client',{supabase});
@@ -46,4 +46,28 @@ test('demo invoices never read real records and account changes cannot reuse ano
     isDemo=false;await hook.refresh();await hook.refresh();assert.equal(hook.result.data[0].id,'alice');
     user={id:'bob'};await hook.refresh();await hook.refresh();assert.equal(hook.result.data[0].id,'bob');
   }finally{await hook.close();}
+});
+test('collection conflict refreshes current data without retrying or committing the stale write',async()=>{
+  for(const code of ['PT409','40001']){
+    user={id:'alice'};isDemo=false;writes=0;rpcError=null;toasts.length=0;
+    collectionData={records:[{id:'original'}],revision:1};
+    const client=new QueryClient({defaultOptions:{queries:{retry:false,gcTime:0}}});
+    const hook=await renderHook(()=>useCollection('sales'),client);
+    try{
+      await hook.refresh();
+      assert.deepEqual(hook.result[0],[{id:'original'}]);
+      collectionData={records:[{id:'another tab'}],revision:2};
+      rpcError={code,message:'Данные изменились в другой вкладке. Обновите страницу и повторите изменение.'};
+      await act(async()=>assert.equal(await hook.result[1]([{id:'stale edit'}]),false));
+      await hook.refresh();
+      assert.equal(writes,1,'a conflict must not automatically replay the rejected write');
+      assert.deepEqual(hook.result[0],[{id:'another tab'}]);
+      assert.equal(client.getQueryData(collectionKey('sales','alice',false)).revision,2);
+      assert.ok(toasts.some(message=>message.includes('Изменения не сохранены: Данные изменились')));
+      rpcError=null;
+      await act(async()=>assert.equal(await hook.result[1](records=>[...records,{id:'explicit retry'}]),true));
+      assert.equal(writes,2);
+      assert.deepEqual(client.getQueryData(collectionKey('sales','alice',false)),{records:[{id:'another tab'},{id:'explicit retry'}],revision:3});
+    }finally{await hook.close();collectionData=null;rpcError=null;}
+  }
 });

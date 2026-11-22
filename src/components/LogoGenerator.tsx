@@ -15,11 +15,11 @@ const LogoGenerator = () => {
   const [isGenerating, setIsGenerating] = useState(false);
 
   const logoPrompts = [
-    "Modern minimalist logo for 'Accounting app' accounting software, clean typography, professional blue and green colors, simple geometric shapes, white background",
-    "Elegant logo design for 'Accounting app' financial platform, incorporating a subtle checkmark or calculator symbol, navy blue and teal color scheme, sophisticated font",
-    "Professional SaaS logo for 'Accounting app' business automation, abstract arrow or growth symbol, gradient blue colors, modern sans-serif typeface",
-    "Clean corporate logo for 'Accounting app' accounting service, circular badge design with text, trustworthy blue palette, minimalist approach",
-    "Contemporary logo for 'Accounting app' finance app, stylized 'A' lettermark, premium green and blue gradient, sleek modern design"
+    "Modern minimalist logo for 'Suzu' accounting software, clean typography, professional blue and green colors, simple geometric shapes, white background",
+    "Elegant logo design for 'Suzu' financial platform, incorporating a subtle checkmark or calculator symbol, navy blue and teal color scheme, sophisticated font",
+    "Professional SaaS logo for 'Suzu' business automation, abstract arrow or growth symbol, gradient blue colors, modern sans-serif typeface",
+    "Clean corporate logo for 'Suzu' accounting service, circular badge design with text, trustworthy blue palette, minimalist approach",
+    "Contemporary logo for 'Suzu' finance app, stylized 'S' lettermark, premium green and blue gradient, sleek modern design"
   ];
 
   const generateLogos = async () => {
@@ -50,7 +50,7 @@ const LogoGenerator = () => {
   const downloadLogo = (logoData: string, index: number) => {
     const link = document.createElement('a');
     link.href = logoData;
-    link.download = `accounting-app-logo-option-${index + 1}.png`;
+    link.download = `suzu-logo-option-${index + 1}.png`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -59,7 +59,7 @@ const LogoGenerator = () => {
   return (
     <div className="max-w-6xl mx-auto p-6">
       <div className="text-center mb-8">
-        <h1 className="text-3xl font-bold mb-4">Accounting app Logo Generator</h1>
+        <h1 className="text-3xl font-bold mb-4">Suzu Logo Generator</h1>
         <p className="text-gray-600 mb-6">
           Generate professional logos for your accounting platform
         </p>
@@ -76,7 +76,7 @@ const LogoGenerator = () => {
       {isGenerating && (
         <div className="text-center py-8">
           <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary mx-auto mb-4"></div>
-          <p>Creating professional logos for Accounting app...</p>
+          <p>Creating professional logos for Suzu...</p>
         </div>
       )}
 
@@ -87,7 +87,7 @@ const LogoGenerator = () => {
               <div className="aspect-square bg-white rounded-lg mb-4 flex items-center justify-center border">
                 <img 
                   src={logo} 
-                  alt={`Accounting app Logo Option ${index + 1}`}
+                  alt={`Suzu Logo Option ${index + 1}`}
                   className="max-w-full max-h-full object-contain"
                 />
               </div>

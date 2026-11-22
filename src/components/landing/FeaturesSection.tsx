@@ -12,7 +12,7 @@ const features = [
 export default function FeaturesSection() {
   return <section className="px-6 py-16 sm:py-20">
     <div className="mx-auto max-w-6xl">
-      <h2 className="mb-10 text-center text-3xl font-bold">Что можно делать в Accounting app</h2>
+      <h2 className="mb-10 text-center text-3xl font-bold">Что можно делать в Suzu</h2>
       <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">{features.map(({ icon: Icon, title, text }) => <article key={title} className="rounded-2xl border bg-card p-7 shadow-sm">
         <Icon className="mb-5 h-7 w-7 text-primary" /><h3 className="mb-3 text-xl font-semibold">{title}</h3><p className="leading-relaxed text-muted-foreground">{text}</p>
       </article>)}</div>

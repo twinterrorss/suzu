@@ -10,7 +10,11 @@ export const COUNTS_SQL = `SELECT json_build_object(${TABLES.map(table => `'${ta
 const RLS_SQL = `SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relname IN (${APP_TABLES.map(table=>`'${table.split('.')[1]}'`).join(',')}) AND c.relrowsecurity;`;
 const LOOPBACK = new Set(['127.0.0.1','localhost','::1']);
 const fail = message => { throw new Error(message); };
-const hashFile = file => crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+async function hashFile(file) {
+  const hash=crypto.createHash('sha256');
+  for await(const chunk of fs.createReadStream(file))hash.update(chunk);
+  return hash.digest('hex');
+}
 const json = file => JSON.parse(fs.readFileSync(file,'utf8'));
 const privateJson = (file,value) => fs.writeFileSync(file,JSON.stringify(value,null,2)+'\n',{mode:0o600});
 
@@ -38,21 +42,46 @@ export function validateRestore(config) {
   return pgEnvironment(test);
 }
 
-function execute(binary,args,{env=process.env,input,timeout=60*60*1000}={}) {
-  const result=spawnSync(binary,args,{env,input,encoding:'utf8',windowsHide:true,timeout,maxBuffer:16*1024*1024});
-  // PostgreSQL/restic stderr can contain records, URLs or credentials: don't echo it.
-  if(result.error || result.status!==0) fail(`${binary} failed (exit ${result.status ?? 'unavailable'}). Inspect protected service logs locally; no credentials are printed here.`);
-  return result.stdout ?? '';
+function openDiagnosticLog(file,binary) {
+  if(file===undefined)return undefined;
+  let fd;
+  try{
+    if(typeof file!=='string'||!path.isAbsolute(file)||fs.realpathSync(file)!==path.resolve(file))throw new Error();
+    const directory=fs.statSync(path.dirname(file)),uid=process.getuid?.();
+    if(uid===undefined||!directory.isDirectory()||directory.uid!==uid||(directory.mode&0o777)!==0o700)throw new Error();
+    fd=fs.openSync(file,fs.constants.O_WRONLY|fs.constants.O_APPEND|fs.constants.O_NOFOLLOW|fs.constants.O_NONBLOCK);
+    const stat=fs.fstatSync(fd);
+    if(!stat.isFile()||stat.uid!==uid||(stat.mode&0o777)!==0o600||stat.nlink!==1)throw new Error();
+    fs.writeSync(fd,`\n[${new Date().toISOString()}] ${binary} stderr\n`);
+    return fd;
+  }catch{
+    if(fd!==undefined)fs.closeSync(fd);
+    fail('diagnosticLogPath must be an absolute, existing mode-0600 regular file in an owned mode-0700 directory, without symlinks or hard links.');
+  }
 }
 
-function snapshotSession(env) {
+const diagnosticHint = file => file===undefined?'Configure a protected diagnosticLogPath to retain command stderr.':'Inspect the configured protected diagnostic log.';
+
+function execute(binary,args,{env=process.env,input,timeout=60*60*1000,diagnosticLogPath}={}) {
+  const logFd=openDiagnosticLog(diagnosticLogPath,binary);
+  try{
+    // PostgreSQL/restic stderr can contain records, URLs or credentials: never echo it.
+    const result=spawnSync(binary,args,{env,input,encoding:'utf8',windowsHide:true,timeout,maxBuffer:16*1024*1024,stdio:['pipe','pipe',logFd??'pipe']});
+    if(result.error || result.status!==0) fail(`${binary} failed (exit ${result.status ?? 'unavailable'}). ${diagnosticHint(diagnosticLogPath)} No credentials are printed here.`);
+    return result.stdout ?? '';
+  }finally{if(logFd!==undefined)fs.closeSync(logFd);}
+}
+
+function snapshotSession(env,diagnosticLogPath) {
   return new Promise((resolve,reject)=>{
-    const child=spawn('psql',['-X','-qAt','--set','ON_ERROR_STOP=1'],{env,windowsHide:true,stdio:['pipe','pipe','pipe']});
+    const logFd=openDiagnosticLog(diagnosticLogPath,'psql');let child;
+    try{child=spawn('psql',['-X','-qAt','--set','ON_ERROR_STOP=1'],{env,windowsHide:true,stdio:['pipe','pipe',logFd??'pipe']});}
+    finally{if(logFd!==undefined)fs.closeSync(logFd);}
     let buffer='',settled=false; const lines=[];
-    const timer=setTimeout(()=>{child.kill();if(!settled)reject(new Error('PostgreSQL snapshot timed out.'));},30000);
-    child.stderr.resume();
-    child.on('error',()=>{clearTimeout(timer);if(!settled)reject(new Error('Cannot start psql.'));});
-    child.on('exit',code=>{clearTimeout(timer);if(!settled)reject(new Error(`Snapshot session ended early (${code}).`));});
+    const timer=setTimeout(()=>{child.kill();if(!settled)reject(new Error(`PostgreSQL snapshot timed out. ${diagnosticHint(diagnosticLogPath)}`));},30000);
+    child.stderr?.resume();
+    child.on('error',()=>{clearTimeout(timer);if(!settled)reject(new Error(`Cannot start psql. ${diagnosticHint(diagnosticLogPath)}`));});
+    child.on('exit',code=>{clearTimeout(timer);if(!settled)reject(new Error(`Snapshot session ended early (${code}). ${diagnosticHint(diagnosticLogPath)}`));});
     child.stdout.on('data',chunk=>{
       buffer+=chunk.toString();
       while(buffer.includes('\n')){const index=buffer.indexOf('\n');const line=buffer.slice(0,index).trim();buffer=buffer.slice(index+1);if(line)lines.push(line);}
@@ -83,7 +112,7 @@ function cleanupStage(stage,parent) {
 }
 
 export async function backup(config,dependencies={}) {
-  const run=dependencies.run ?? execute,openSnapshot=dependencies.snapshot ?? snapshotSession,environment=dependencies.env ?? process.env;
+  const run=dependencies.run ?? ((binary,args,options)=>execute(binary,args,{...options,diagnosticLogPath:config.diagnosticLogPath})),openSnapshot=dependencies.snapshot ?? snapshotSession,environment=dependencies.env ?? process.env;
   const env=pgEnvironment(config.source,environment);
   validateRemoteRepository(environment.RESTIC_REPOSITORY);
   if(!environment.RESTIC_PASSWORD_FILE||!fs.existsSync(environment.RESTIC_PASSWORD_FILE))fail('RESTIC_PASSWORD_FILE must point at an existing protected file.');
@@ -101,15 +130,15 @@ export async function backup(config,dependencies={}) {
   try{
     stage=fs.mkdtempSync(path.join(config.stageDirectory,'accounting-backup-'));
     const archive=path.join(stage,'database.dump');
-    session=await openSnapshot(env);
+    session=await openSnapshot(env,config.diagnosticLogPath);
     run('pg_dump',['--format=custom','--file',archive,'--snapshot',session.snapshot],{env});
     fs.chmodSync(archive,0o600);
     run('pg_restore',['--list',archive],{env});
     const roles=run('pg_dumpall',['--globals-only','--no-role-passwords'],{env});
     fs.writeFileSync(path.join(stage,'roles.sql'),roles,{mode:0o600});
     // Includes pgsodium_root.key when present; this key is not in a logical dump.
-    run('docker',['cp',`${config.dbConfigContainer}:/etc/postgresql-custom`,path.join(stage,'db-config')],{env:environment});
-    const manifest={format:1,createdAt:new Date().toISOString(),instance:config.instance,postgresVersion:session.version,sha256:hashFile(archive),counts:session.counts};
+    run('docker',['cp','-a',`${config.dbConfigContainer}:/etc/postgresql-custom`,path.join(stage,'db-config')],{env:environment});
+    const manifest={format:1,createdAt:new Date().toISOString(),instance:config.instance,postgresVersion:session.version,sha256:await hashFile(archive),counts:session.counts};
     privateJson(path.join(stage,'manifest.json'),manifest);
     await session.close();session=undefined;
     const exclusions=(config.excludePaths??[]).flatMap(entry=>['--exclude',entry]);
@@ -135,9 +164,9 @@ export async function backup(config,dependencies={}) {
 }
 
 export async function restoreDrill(config,archive,manifestFile,dependencies={}) {
-  const env=validateRestore(config),run=dependencies.run??execute;
+  const env=validateRestore(config),run=dependencies.run??((binary,args,options)=>execute(binary,args,{...options,diagnosticLogPath:config.diagnosticLogPath}));
   const manifest=json(manifestFile);
-  if(manifest.format!==1||manifest.sha256!==hashFile(archive))fail('Backup manifest or checksum does not match. Restore refused.');
+  if(manifest.format!==1||manifest.sha256!==await hashFile(archive))fail('Backup manifest or checksum does not match. Restore refused.');
   for(const table of TABLES)if(!/^\d+$/.test(String(manifest.counts?.[table]??'')))fail('Manifest lacks the expected table counts.');
   const version=run('psql',['-XqAt','--set','ON_ERROR_STOP=1','-c','SHOW server_version_num;'],{env}).trim();
   if(Math.floor(Number(version)/10000)!==Math.floor(Number(manifest.postgresVersion)/10000))fail('Test PostgreSQL must match the source major version and Supabase image/extensions.');
@@ -160,7 +189,9 @@ export async function healthCheck(config,fetcher=fetch) {
   for(const [name,url,headers] of [
     ['frontend',config.appUrl&&new URL('/healthz',config.appUrl).href,{}],
     ['auth',config.apiUrl&&new URL('/auth/v1/health',config.apiUrl).href,{apikey:config.publicKey}],
-    ['databaseApi',config.apiUrl&&new URL('/rest/v1/',config.apiUrl).href,{apikey:config.publicKey}]
+    // The self-hosted gateway restricts OpenAPI (/rest/v1/) to admin keys.
+    // An empty profile query checks the application schema without reading rows.
+    ['databaseApi',config.apiUrl&&new URL('/rest/v1/profiles?select=id&limit=0',config.apiUrl).href,{apikey:config.publicKey}]
   ]){
     if(!url||new URL(url).protocol!=='https:')fail('Health checks require explicit HTTPS app/API URLs.');
     const response=await fetcher(url,{headers,signal:AbortSignal.timeout(10000),redirect:'error'});

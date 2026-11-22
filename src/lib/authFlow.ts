@@ -1,3 +1,5 @@
+import type { Session } from '@supabase/supabase-js';
+
 export const MIN_PASSWORD_LENGTH = 8;
 export const RESEND_SECONDS = 60;
 const PENDING_EMAIL_KEY = 'accounting-app.pending-verification';
@@ -52,6 +54,19 @@ export function hasAuthCallbackError(url: string): boolean {
   const parsed = new URL(url);
   return [parsed.searchParams, new URLSearchParams(parsed.hash.slice(1))]
     .some(params => params.has('error') || params.has('error_code') || params.has('error_description'));
+}
+
+export function isPasswordRecoverySession(session: Session | null, now = Date.now()): boolean {
+  if (!session) return false;
+  try {
+    const payload = session.access_token.split('.')[1];
+    const claims = JSON.parse(atob(payload.replace(/-/g, '+').replace(/_/g, '/')));
+    // Select the recovery UI from this session's Auth-issued AMR, including after reload.
+    // This is not authorization: Auth must still validate the token on updateUser.
+    return claims.sub === session.user.id && typeof claims.exp === 'number' && claims.exp * 1000 > now
+      && Array.isArray(claims.amr) && claims.amr.some((entry: unknown) => typeof entry === 'object'
+        && entry !== null && 'method' in entry && entry.method === 'recovery');
+  } catch { return false; }
 }
 
 export function authErrorText(error: unknown, operation: 'verification' | 'resend' | 'signup' | 'recovery'): string {

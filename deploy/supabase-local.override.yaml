@@ -1,6 +1,13 @@
 # For official supabase self-hosted/v0.8.3. Requires Compose >= 2.24.4.
 # Apply to EVERY compose start/up, not only during initial setup.
 services:
+  auth:
+    environment:
+      GOTRUE_SMTP_SENDER_NAME: ${SMTP_SENDER_NAME:-Suzu}
+      GOTRUE_MAILER_TEMPLATES_CONFIRMATION: ${MAILER_TEMPLATES_CONFIRMATION:-}
+      GOTRUE_MAILER_TEMPLATES_RECOVERY: ${MAILER_TEMPLATES_RECOVERY:-}
+      GOTRUE_MAILER_SUBJECTS_CONFIRMATION: ${MAILER_SUBJECTS_CONFIRMATION:-Подтвердите почту — Suzu}
+      GOTRUE_MAILER_SUBJECTS_RECOVERY: ${MAILER_SUBJECTS_RECOVERY:-Восстановление пароля — Suzu}
   api-gw:
     ports: !override
       - 127.0.0.1:8000:8000

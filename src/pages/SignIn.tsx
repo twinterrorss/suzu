@@ -30,12 +30,17 @@ const SignIn = () => {
 
     try {
       const { data, error } = await supabase.auth.signInWithPassword({
-        email,
+        email: email.trim(),
         password,
       });
 
       if (error) {
-        toast.error(error.message);
+        if (error.code === 'email_not_confirmed') {
+          toast.info('Подтвердите почту, чтобы войти. Здесь можно запросить новое письмо.');
+          navigate('/verify-email', { state: { email: email.trim() } });
+        } else {
+          toast.error(error.message);
+        }
         setIsLoading(false);
         return;
       }

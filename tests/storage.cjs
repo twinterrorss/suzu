@@ -24,8 +24,13 @@ test('SQL migrations, owner isolation, audit RPC, optimistic revisions and upgra
     await db.query("INSERT INTO public.chart_of_accounts(user_id,account_code,account_name,account_type) VALUES ($1,'1000','Касса','Assets')",[A]);
     assert.equal((await db.query('SELECT * FROM public.get_chart_of_accounts($1)',[A])).rows.length,1);
     assert.equal((await db.query('SELECT * FROM public.get_audit_trail($1)',[A])).rows.length,2);
-    await assert.rejects(save(A,[sale('stale')],0),error=>error.code==='40001');
+    await assert.rejects(save(A,[sale('stale')],0),error=>error.code==='PT409');
+    assert.deepEqual((await db.query('SELECT records,revision FROM public.user_collections')).rows[0],{records:[sale('a')],revision:1});
+    assert.equal((await db.query('SELECT * FROM public.get_audit_trail($1)',[A])).rows.length,2);
     assert.equal((await save(A,[sale('updated')],1)).rows[0].revision,2);
+    await assert.rejects(save(A,[sale('stale update')],1),error=>error.code==='PT409');
+    assert.deepEqual((await db.query('SELECT records,revision FROM public.user_collections')).rows[0],{records:[sale('updated')],revision:2});
+    assert.equal((await db.query('SELECT * FROM public.get_audit_trail($1)',[A])).rows.length,3);
     await login(B);
     assert.equal((await db.query('SELECT * FROM public.user_collections')).rows.length,0);
     assert.equal((await db.query('SELECT * FROM public.get_chart_of_accounts($1)',[A])).rows.length,0);
@@ -41,8 +46,10 @@ test('SQL migrations, owner isolation, audit RPC, optimistic revisions and upgra
     await db.exec('DROP FUNCTION public.get_audit_trail(uuid,text,text); CREATE FUNCTION public.get_audit_trail(uuid,text,text) RETURNS TABLE(changed_by text) LANGUAGE sql AS $$ SELECT \'legacy\'::text $$;');
     await db.exec(fs.readFileSync(path.join(dir,'20261011000000_complete_and_secure_storage.sql'),'utf8'));
     await db.exec(fs.readFileSync(path.join(dir,'20261029000000_validate_collection_records.sql'),'utf8'));
+    await db.exec(fs.readFileSync(path.join(dir,'20261103000000_collection_conflict_http_status.sql'),'utf8'));
     await login(A);
     assert.ok((await db.query('SELECT * FROM public.get_audit_trail($1)',[A])).rows.length>=3);
+    await assert.rejects(save(A,[sale('stale after upgrade')],1),error=>error.code==='PT409');
     await db.exec('RESET ROLE; SET ROLE anon');
     await assert.rejects(save(A,[],0),error=>error.code==='42501');
   }finally{await db.close();}
@@ -85,7 +92,7 @@ test('direct RPC rejects invalid records without changing saved data, revision o
     assert.deepEqual((await db.query("SELECT records,revision FROM public.user_collections WHERE name='sales'")).rows[0],before);
     assert.equal((await db.query('SELECT count(*) FROM public.audit_trail')).rows[0].count,auditBefore);
     assert.equal((await save('sales',[{...sale('valid',0.01),date:'2024-02-29'}],2)).rows[0].revision,3);
-    await assert.rejects(save('sales',[sale('stale')],2),error=>error.code==='40001');
+    await assert.rejects(save('sales',[sale('stale')],2),error=>error.code==='PT409');
 
     const expense={id:'expense',title:'Аренда',category:'Офис',date:'29.10.2026',amount:100,status:'оплачено'};
     const transaction={id:'tx',description:'Поступление',category:'Продажи',date:'2026-10-29',amount:100,type:'income',paymentMethod:'Банковский перевод'};
