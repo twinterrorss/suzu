@@ -26,11 +26,15 @@ const assert=require('node:assert/strict');
    assert.equal(await page.getByLabel('Название организации',{exact:true}).inputValue(),'Тестовая компания');
    await page.getByLabel('Организационно-правовая форма',{exact:true}).click();
    await page.getByRole('option',{name:'ТОО',exact:true}).click();
-   assert.equal(await page.getByLabel('КБе',{exact:true}).inputValue(),'17','resident legal entity КБе is suggested');
+   // The select commits after its closing animation, so wait for the value instead of reading it once.
+   await page.waitForFunction(()=>document.getElementById('kbe')?.value==='17',null,{timeout:5000}).catch(()=>{throw new Error('resident legal entity КБе is not suggested');});
    // IP-only regimes are not offered to an LLP.
    await page.getByLabel('Налоговый режим',{exact:true}).click();
    assert.equal(await page.getByRole('option',{name:/мобильного приложения/}).count(),0);
    await page.getByRole('option',{name:'СНР на основе упрощённой декларации',exact:true}).click();
+   assert.equal(await page.getByRole('switch',{name:'Плательщик НДС'}).isDisabled(),true,'simplified regime excludes VAT');
+   await page.getByLabel('Налоговый режим',{exact:true}).click();
+   await page.getByRole('option',{name:'Общеустановленный режим',exact:true}).click();
    await page.getByLabel('БИН',{exact:true}).fill('971240001316');
    await page.getByLabel('ИИК (IBAN)',{exact:true}).fill('kz86 125K ZT50 0410 0100');
    await page.getByRole('button',{name:'Сохранить реквизиты',exact:true}).click();
@@ -45,7 +49,7 @@ const assert=require('node:assert/strict');
    assert.equal(writes.length,1);
    const saved=Array.isArray(writes[0])?writes[0][0]:writes[0];
    assert.deepEqual({entity_type:saved.entity_type,bin_iin:saved.bin_iin,tax_regime:saved.tax_regime,vat_payer:saved.vat_payer,vat_registration_date:saved.vat_registration_date,kbe:saved.kbe,bik:saved.bik,iban:saved.iban,organization_name:saved.organization_name},
-     {entity_type:'too',bin_iin:'971240001315',tax_regime:'simplified',vat_payer:true,vat_registration_date:'2026-02-01',kbe:'17',bik:'HSBKKZKX',iban:'KZ86125KZT5004100100',organization_name:'Тестовая компания'});
+     {entity_type:'too',bin_iin:'971240001315',tax_regime:'general',vat_payer:true,vat_registration_date:'2026-02-01',kbe:'17',bik:'HSBKKZKX',iban:'KZ86125KZT5004100100',organization_name:'Тестовая компания'});
    // The profile tab must not overwrite the organization name any more.
    await page.getByRole('tab',{name:'Профиль',exact:true}).click();
    await page.getByRole('button',{name:'Сохранить изменения',exact:true}).click();

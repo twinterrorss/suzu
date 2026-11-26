@@ -26,16 +26,16 @@ export interface TaxCalculationResult {
 
 // Integer tiyn arithmetic matches PostgreSQL NUMERIC, including exact half-tiyn
 // rounding. Binary float multiplication can otherwise change the result by 0.01.
-function cents(value: number): bigint {
+export function cents(value: number): bigint {
   if (!Number.isFinite(value) || value < 0 || value > MAX_MONEY || Number(value.toFixed(2)) !== value) {
     throw new Error('Доход должен быть неотрицательной суммой с точностью до тиына');
   }
   return BigInt(value.toFixed(2).replace('.', ''));
 }
-const money = (value: bigint) => Number(value) / 100;
+export const money = (value: bigint) => Number(value) / 100;
 const min = (a: bigint, b: bigint) => a < b ? a : b;
 const max = (a: bigint, b: bigint) => a > b ? a : b;
-const roundedRatio = (numerator: bigint, denominator: bigint) => (numerator + denominator / 2n) / denominator;
+export const roundedRatio = (numerator: bigint, denominator: bigint) => (numerator + denominator / 2n) / denominator;
 export const sumMoney = (values: readonly number[]) => {
   const total = values.reduce((sum, value) => sum + cents(value), 0n);
   if (total > 100000000000000n) throw new Error('Итоговая сумма превышает поддерживаемый предел');

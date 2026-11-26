@@ -5,7 +5,7 @@ import { useAuth } from '@/contexts/auth';
 import { useDemoMode } from '@/contexts/demo';
 import { errorMessage } from '@/lib/errors';
 import {
-  EMPTY_REQUISITES, ENTITY_TYPES, IP_ONLY_REGIMES, TAX_REGIMES, VAT_RATE_2026, VAT_THRESHOLD_2026,
+  EMPTY_REQUISITES, ENTITY_TYPES, IP_ONLY_REGIMES, NO_VAT_REGIMES, TAX_REGIMES, VAT_RATE_2026, VAT_THRESHOLD_2026,
   defaultKbe, normalizeRequisites, validateRequisites,
   type CompanyRequisites, type EntityType, type RequisitesErrors, type TaxRegime,
 } from '@/lib/companyRequisites';
@@ -26,33 +26,38 @@ const CompanyRequisitesForm = () => {
   const [form, setForm] = useState<CompanyRequisites>(EMPTY_REQUISITES);
   const [errors, setErrors] = useState<RequisitesErrors>({});
   const [busy, setBusy] = useState(false);
+  // A late profile refetch must not wipe edits the user has already started.
+  const [dirty, setDirty] = useState(false);
 
   useEffect(() => {
-    if (!profile) return;
+    if (!profile || dirty) return;
     const loaded = { ...EMPTY_REQUISITES };
     for (const key of Object.keys(EMPTY_REQUISITES) as (keyof CompanyRequisites)[]) {
       if (profile[key] !== undefined && profile[key] !== null) (loaded as Record<string, unknown>)[key] = profile[key];
     }
     setForm(loaded);
     setErrors({});
-  }, [profile]);
+  }, [profile, dirty]);
 
   const set = <K extends keyof CompanyRequisites>(key: K, value: CompanyRequisites[K]) => {
+    setDirty(true);
     setForm(current => ({ ...current, [key]: value }));
     setErrors(current => ({ ...current, [key]: undefined }));
   };
 
-  const setEntity = (entity: EntityType) => setForm(current => ({
+  const setEntity = (entity: EntityType) => { setDirty(true); setForm(current => ({
     ...current,
     entity_type: entity,
     // Keep a manually entered КБе, otherwise suggest the resident default.
     kbe: !current.kbe || current.kbe === defaultKbe(current.entity_type) ? defaultKbe(entity) : current.kbe,
     tax_regime: current.tax_regime && IP_ONLY_REGIMES.includes(current.tax_regime) && entity !== 'ip' ? null : current.tax_regime,
-  }));
+  })); };
 
-  const setRegime = (regime: TaxRegime) => setForm(current => ({
-    ...current, tax_regime: regime, vat_payer: regime === 'mobile_app' ? false : current.vat_payer,
-  }));
+  const setRegime = (regime: TaxRegime) => { setDirty(true); setForm(current => ({
+    ...current, tax_regime: regime,
+    vat_payer: NO_VAT_REGIMES.includes(regime) ? false : current.vat_payer,
+    vat_registration_date: NO_VAT_REGIMES.includes(regime) ? null : current.vat_registration_date,
+  })); };
 
   const save = async () => {
     if (busy || !user) return;
@@ -66,6 +71,7 @@ const CompanyRequisitesForm = () => {
       const { error } = await supabase.from('profiles').upsert({ id: user.id, ...normalized, updated_at: new Date().toISOString() });
       if (error) throw error;
       await refreshProfile();
+      setDirty(false);
       toast.success('Реквизиты компании сохранены');
     } catch (error) {
       toast.error(errorMessage(error));
@@ -84,6 +90,7 @@ const CompanyRequisitesForm = () => {
   );
 
   const isIp = form.entity_type === 'ip';
+  const noVat = Boolean(form.tax_regime && NO_VAT_REGIMES.includes(form.tax_regime));
   const regimes = (Object.keys(TAX_REGIMES) as TaxRegime[]).filter(regime => isIp || !IP_ONLY_REGIMES.includes(regime));
 
   return (
@@ -131,11 +138,12 @@ const CompanyRequisitesForm = () => {
             </div>
             <div className="flex items-center gap-3">
               <Switch
-                id="vat_payer" checked={form.vat_payer} disabled={form.tax_regime === 'mobile_app'}
+                id="vat_payer" checked={form.vat_payer} disabled={noVat && !form.vat_payer}
                 onCheckedChange={checked => set('vat_payer', checked)}
               />
               <Label htmlFor="vat_payer">Плательщик НДС</Label>
             </div>
+            {noVat && <p className="text-sm text-muted-foreground md:col-span-2">В этом режиме НДС не применяется: при переходе на СНР плательщика снимают с учёта по НДС.</p>}
             {form.vat_payer && field('vat_registration_date', 'Дата постановки на учёт по НДС', { type: 'date' })}
             <p className="text-sm text-muted-foreground md:col-span-2">
               В 2026 году ставка НДС — {VAT_RATE_2026}%. Встать на учёт обязательно, если оборот за календарный год превысил

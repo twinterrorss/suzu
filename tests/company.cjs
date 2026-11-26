@@ -56,13 +56,15 @@ test('BIN/IIN and IBAN checksums agree between TypeScript and PostgreSQL',async(
 
 test('client validation of company requisites',()=>{
   const ok=C.normalizeRequisites({...C.EMPTY_REQUISITES,organization_name:'  Ромашка ',entity_type:'too',bin_iin:'9712 4000 1315',
-    tax_regime:'simplified',vat_payer:true,vat_registration_date:'2026-02-01',oked:'62010',kbe:'17',bik:'hsbkkzkx',iban:'kz86 125K ZT50 0410 0100'});
+    tax_regime:'general',vat_payer:true,vat_registration_date:'2026-02-01',oked:'62010',kbe:'17',bik:'hsbkkzkx',iban:'kz86 125K ZT50 0410 0100'});
   assert.equal(ok.organization_name,'Ромашка'); assert.equal(ok.bin_iin,VALID_BIN); assert.equal(ok.bik,'HSBKKZKX'); assert.equal(ok.iban,VALID_IBAN);
   assert.deepEqual(C.validateRequisites(ok),{});
   assert.deepEqual(C.validateRequisites(C.normalizeRequisites(C.EMPTY_REQUISITES)),{});
   const errors=C.validateRequisites({...ok,entity_type:'too',tax_regime:'mobile_app',bin_iin:'971240001316',oked:'6201',kbe:'31',bik:'HSBKRUMM',iban:'KZ87125KZT5004100100',vat_registration_date:'2026-02-30'});
   assert.deepEqual(Object.keys(errors).sort(),['bik','bin_iin','iban','kbe','oked','tax_regime','vat_payer','vat_registration_date']);
-  assert.equal(C.validateRequisites({...ok,entity_type:'ip',tax_regime:'farm'}).tax_regime,undefined);
+  assert.deepEqual(C.validateRequisites({...ok,entity_type:'ip',tax_regime:'farm'}),{}); // farm regime keeps VAT
+  assert.match(C.validateRequisites({...ok,tax_regime:'simplified'}).vat_payer,/снимают с учёта по НДС/);
+  assert.deepEqual(C.validateRequisites({...ok,tax_regime:'simplified',vat_payer:false,vat_registration_date:null}),{});
   // A VAT date without VAT status is dropped, not saved.
   assert.equal(C.normalizeRequisites({...ok,vat_payer:false}).vat_registration_date,null);
   assert.equal(C.defaultKbe('ip'),'19'); assert.equal(C.defaultKbe('too'),'17');
@@ -83,6 +85,9 @@ test('PostgreSQL rejects invalid requisites written past the UI and isolates own
     await rejected({bin_iin:'97124000131'});
     await rejected({entity_type:'too'});                   // mobile-app regime is IP-only
     await rejected({vat_payer:true});                      // not with the mobile-app regime
+    await rejected({tax_regime:'simplified',vat_payer:true}); // simplified declaration deregisters VAT (art. 103)
+    assert.equal((await update({tax_regime:'farm',vat_payer:true})).rows.length,1); // farm regime keeps VAT
+    assert.equal((await update({tax_regime:'simplified',vat_payer:false})).rows.length,1);
     await rejected({tax_regime:'patent'});
     await rejected({entity_type:'llc'});
     await rejected({oked:'abcde'});

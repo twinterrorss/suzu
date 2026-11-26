@@ -12,10 +12,15 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useAuth } from '@/contexts/auth';
+import { useSearchParams } from 'react-router-dom';
+
+const TABS = ['profile', 'company', 'security', 'audit'];
 
 const Settings = () => {
   const { user, profile, refreshProfile } = useAuth();
   const {isDemo}=useDemoMode();
+  const [params]=useSearchParams();
+  const initialTab=TABS.includes(params.get('tab')??'')?params.get('tab')!:'profile';
   const [fullName,setFullName]=useState('');
   const [currentPassword,setCurrentPassword]=useState('');const [newPassword,setNewPassword]=useState('');const [confirmation,setConfirmation]=useState('');const [busy,setBusy]=useState(false);
   useEffect(()=>{setFullName(profile?.full_name??'');},[profile]);
@@ -32,7 +37,7 @@ const Settings = () => {
           </p>
         </div>
 
-        <Tabs defaultValue="profile" className="space-y-4">
+        <Tabs defaultValue={initialTab} className="space-y-4">
           <TabsList>
             <TabsTrigger value="profile">Профиль</TabsTrigger>
             <TabsTrigger value="company">Компания</TabsTrigger>

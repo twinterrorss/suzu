@@ -16,6 +16,8 @@ export type TaxRegime = keyof typeof TAX_REGIMES;
 
 /** Special regimes that only an individual entrepreneur may apply. */
 export const IP_ONLY_REGIMES: readonly TaxRegime[] = ['mobile_app', 'farm'];
+/** Regimes incompatible with VAT registration: moving to them deregisters the payer (Tax Code art. 103). */
+export const NO_VAT_REGIMES: readonly TaxRegime[] = ['simplified', 'mobile_app'];
 
 export const MRP_2026 = 4325;
 /** Mandatory VAT registration threshold: 10 000 MRP of turnover per calendar year. */
@@ -110,7 +112,9 @@ export function validateRequisites(r: CompanyRequisites): RequisitesErrors {
   if (r.tax_regime && IP_ONLY_REGIMES.includes(r.tax_regime) && r.entity_type !== 'ip') {
     errors.tax_regime = 'Этот режим применяют только индивидуальные предприниматели';
   }
-  if (r.vat_payer && r.tax_regime === 'mobile_app') errors.vat_payer = 'В режиме мобильного приложения нельзя быть плательщиком НДС';
+  if (r.vat_payer && r.tax_regime && NO_VAT_REGIMES.includes(r.tax_regime)) {
+    errors.vat_payer = 'При переходе на этот режим плательщика снимают с учёта по НДС. Выключите «Плательщик НДС» или выберите другой режим.';
+  }
   if (r.vat_registration_date) {
     const date = new Date(r.vat_registration_date + 'T00:00:00Z');
     if (!/^\d{4}-\d{2}-\d{2}$/.test(r.vat_registration_date) || Number.isNaN(date.getTime())

@@ -6,4 +6,5 @@ require('./edge.cjs');
 require('./auth.cjs');
 require('./data-security.cjs');
 require('./company.cjs');
+require('./regime-taxes.cjs');
 require('./ops.cjs');
