@@ -15,7 +15,7 @@ export default function LandingPage() {
     <main><HeroSection /><FeaturesSection /><WhyFreeSection /><FAQSection /></main>
     <footer className="bg-foreground px-6 py-10 text-center text-background">
       <p className="text-xl font-semibold">Suzu</p>
-      <p className="mt-2">Бесплатное приложение для учёта бизнеса</p>
+      <p className="mt-2">Бесплатное бухгалтерское приложение</p>
       <div className="my-6 flex flex-wrap justify-center gap-6"><Link to="/signup" className="underline">Создать аккаунт</Link><Link to="/dashboard?demo=1" className="underline">Посмотреть демо</Link></div>
       <p className="text-sm opacity-75">© {new Date().getFullYear()} Suzu</p>
     </footer>

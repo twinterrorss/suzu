@@ -10,6 +10,8 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Invoice } from "@/hooks/useInvoicesLogic";
+import { useAuth } from "@/contexts/auth";
+import { requisitesLines } from "@/lib/companyRequisites";
 
 interface Props {
   open: boolean;
@@ -18,7 +20,9 @@ interface Props {
 }
 
 const InvoicePreviewDialog: React.FC<Props> = ({ open, onOpenChange, invoice }) => {
+  const { profile } = useAuth();
   if (!invoice) return null;
+  const seller = requisitesLines(profile);
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-lg">
@@ -28,6 +32,14 @@ const InvoicePreviewDialog: React.FC<Props> = ({ open, onOpenChange, invoice }) 
             Детали счета и информация о платеже
           </DialogDescription>
         </DialogHeader>
+        {seller.length > 0 && (
+          <div className="space-y-1 rounded-md border p-3 text-sm">
+            <div className="font-medium">Поставщик</div>
+            {seller.map(([label, value]) => (
+              <div key={label}><span className="text-muted-foreground">{label}:</span> {value}</div>
+            ))}
+          </div>
+        )}
         <div className="space-y-1 pt-2">
           <div>
             <span className="font-medium">Клиент:</span> {invoice.client}

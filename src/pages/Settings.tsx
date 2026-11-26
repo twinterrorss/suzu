@@ -5,6 +5,7 @@ import {errorMessage} from '@/lib/errors';
 import {toast} from 'sonner';
 import PageContainer from '@/components/layout/PageContainer';
 import AuditTrailViewer from '@/components/audit/AuditTrailViewer';
+import CompanyRequisitesForm from '@/components/settings/CompanyRequisitesForm';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -15,10 +16,10 @@ import { useAuth } from '@/contexts/auth';
 const Settings = () => {
   const { user, profile, refreshProfile } = useAuth();
   const {isDemo}=useDemoMode();
-  const [fullName,setFullName]=useState(''); const [organization,setOrganization]=useState('');
+  const [fullName,setFullName]=useState('');
   const [currentPassword,setCurrentPassword]=useState('');const [newPassword,setNewPassword]=useState('');const [confirmation,setConfirmation]=useState('');const [busy,setBusy]=useState(false);
-  useEffect(()=>{setFullName(profile?.full_name??'');setOrganization(profile?.organization_name??'');},[profile]);
-  const saveProfile=async()=>{if(busy||!user)return;if(isDemo){toast.info('В демо-режиме изменения не сохраняются');return;}setBusy(true);try{const {error}=await supabase.from('profiles').upsert({id:user.id,full_name:fullName.trim(),organization_name:organization.trim(),updated_at:new Date().toISOString()});if(error)throw error;await refreshProfile();toast.success('Профиль сохранён');}catch(error){toast.error(errorMessage(error));}finally{setBusy(false);}};
+  useEffect(()=>{setFullName(profile?.full_name??'');},[profile]);
+  const saveProfile=async()=>{if(busy||!user)return;if(isDemo){toast.info('В демо-режиме изменения не сохраняются');return;}setBusy(true);try{const {error}=await supabase.from('profiles').upsert({id:user.id,full_name:fullName.trim(),updated_at:new Date().toISOString()});if(error)throw error;await refreshProfile();toast.success('Профиль сохранён');}catch(error){toast.error(errorMessage(error));}finally{setBusy(false);}};
   const changePassword=async()=>{if(busy||!user?.email)return;if(isDemo){toast.info('В демо-режиме изменения не сохраняются');return;}if(!currentPassword||newPassword.length<8||newPassword!==confirmation){toast.error('Введите текущий пароль и два одинаковых новых пароля от 8 символов');return;}setBusy(true);try{const check=await supabase.auth.signInWithPassword({email:user.email,password:currentPassword});if(check.error)throw check.error;const {error}=await supabase.auth.updateUser({password:newPassword});if(error)throw error;setCurrentPassword('');setNewPassword('');setConfirmation('');toast.success('Пароль изменён');}catch(error){toast.error(errorMessage(error));}finally{setBusy(false);}};
 
   return (
@@ -34,6 +35,7 @@ const Settings = () => {
         <Tabs defaultValue="profile" className="space-y-4">
           <TabsList>
             <TabsTrigger value="profile">Профиль</TabsTrigger>
+            <TabsTrigger value="company">Компания</TabsTrigger>
             <TabsTrigger value="security">Безопасность</TabsTrigger>
             <TabsTrigger value="audit">Аудит</TabsTrigger>
           </TabsList>
@@ -64,17 +66,13 @@ const Settings = () => {
                     placeholder="Введите полное имя"
                   />
                 </div>
-                <div className="space-y-2">
-                  <Label htmlFor="organizationName">Название организации</Label>
-                  <Input
-                    id="organizationName"
-                    value={organization} onChange={e=>setOrganization(e.target.value)}
-                    placeholder="Введите название организации"
-                  />
-                </div>
                 <Button disabled={busy} onClick={saveProfile}>Сохранить изменения</Button>
               </CardContent>
             </Card>
+          </TabsContent>
+
+          <TabsContent value="company">
+            <CompanyRequisitesForm />
           </TabsContent>
 
           <TabsContent value="security">

@@ -10,6 +10,7 @@ import { Badge } from '@/components/ui/badge';
 import CreateDocumentDialog from '@/components/power-of-attorney/CreateDocumentDialog';
 import PowerOfAttorneyFilters from '@/components/power-of-attorney/PowerOfAttorneyFilters';
 import { generatePowerOfAttorneyPDF } from '@/utils/pdfGenerator';
+import { useAuth } from '@/contexts/auth';
 
 interface FilterState {
   status: string;
@@ -20,6 +21,7 @@ interface FilterState {
 }
 
 const PowerOfAttorney = () => {
+  const { profile } = useAuth();
   const [filters, setFilters] = useState<FilterState>({
     status: 'all',
     recipientType: 'all',
@@ -116,7 +118,7 @@ const PowerOfAttorney = () => {
   const totalCount = filteredDocuments.length;
 
   const handleDownload = (document: typeof documentsWithStatus[0]) => {
-    generatePowerOfAttorneyPDF(document);
+    generatePowerOfAttorneyPDF(document, profile);
   };
 
   const handleClearFilters = () => {

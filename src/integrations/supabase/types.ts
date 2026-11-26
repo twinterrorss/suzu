@@ -146,6 +146,20 @@ export type Database = {
           full_name: string | null
           id: string
           organization_name: string | null
+          entity_type: "too" | "ao" | "ip" | "other" | null
+          bin_iin: string | null
+          tax_regime: "general" | "simplified" | "mobile_app" | "farm" | null
+          vat_registration_date: string | null
+          oked: string | null
+          kbe: string | null
+          legal_address: string | null
+          director_name: string | null
+          chief_accountant_name: string | null
+          phone: string | null
+          bank_name: string | null
+          bik: string | null
+          iban: string | null
+          vat_payer: boolean
           updated_at: string
         }
         Insert: {
@@ -153,6 +167,20 @@ export type Database = {
           full_name?: string | null
           id: string
           organization_name?: string | null
+          entity_type?: "too" | "ao" | "ip" | "other" | null
+          bin_iin?: string | null
+          tax_regime?: "general" | "simplified" | "mobile_app" | "farm" | null
+          vat_registration_date?: string | null
+          oked?: string | null
+          kbe?: string | null
+          legal_address?: string | null
+          director_name?: string | null
+          chief_accountant_name?: string | null
+          phone?: string | null
+          bank_name?: string | null
+          bik?: string | null
+          iban?: string | null
+          vat_payer?: boolean
           updated_at?: string
         }
         Update: {
@@ -160,6 +188,20 @@ export type Database = {
           full_name?: string | null
           id?: string
           organization_name?: string | null
+          entity_type?: "too" | "ao" | "ip" | "other" | null
+          bin_iin?: string | null
+          tax_regime?: "general" | "simplified" | "mobile_app" | "farm" | null
+          vat_registration_date?: string | null
+          oked?: string | null
+          kbe?: string | null
+          legal_address?: string | null
+          director_name?: string | null
+          chief_accountant_name?: string | null
+          phone?: string | null
+          bank_name?: string | null
+          bik?: string | null
+          iban?: string | null
+          vat_payer?: boolean
           updated_at?: string
         }
         Relationships: []

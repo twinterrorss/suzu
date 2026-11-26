@@ -22,3 +22,5 @@ Disallow: /tmz
 Disallow: /inventory
 Disallow: /power-of-attorney
 Disallow: /logo-generator
+
+Sitemap: https://suzu.kz/sitemap.xml

@@ -14,7 +14,7 @@ const path=require('node:path');
  const routes=['dashboard','sales','expenses','transactions','invoices','clients','reports','employees','payroll','taxes','kazakhstan-tax','chart-of-accounts','settings','categories','tmz','inventory','power-of-attorney'];
  try{
    await page.goto(APP_URL, {waitUntil:'domcontentloaded'});
-   await page.getByRole('heading', {name:'Учёт бизнеса в одном приложении'}).waitFor();
+   await page.getByRole('heading', {name:'Бухгалтерское приложение',exact:true}).waitFor();
    assert.match(await page.title(), /Suzu/);
    await page.setViewportSize({width:390,height:844});
    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'Landing fits mobile width');
