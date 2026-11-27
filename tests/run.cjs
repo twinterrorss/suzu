@@ -9,4 +9,5 @@ require('./company.cjs');
 require('./regime-taxes.cjs');
 require('./vat.cjs');
 require('./declarations.cjs');
+require('./contracts.cjs');
 require('./ops.cjs');

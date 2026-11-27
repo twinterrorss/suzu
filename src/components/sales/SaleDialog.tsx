@@ -22,6 +22,7 @@ import { Sale } from "@/hooks/useSalesLogic";
 import ClientSelector from "@/components/clients/ClientSelector";
 import VatRateSelect from "@/components/tax/VatRateSelect";
 import { useAuth } from "@/contexts/auth";
+import ContractSelect from "@/components/contracts/ContractSelect";
 
 const STATUS_OPTIONS: Sale["status"][] = ["оплачено", "ожидание"];
 const PAYMENT_METHODS: Sale["paymentMethod"][] = ["Банк", "Наличные"];
@@ -86,6 +87,20 @@ const SaleDialog: React.FC<SaleDialogProps> = ({
             required
           />
           
+          <ContractSelect
+            id="saleContract"
+            direction="sale"
+            value={saleDraft.contractId}
+            counterparty={saleDraft.client}
+            onChange={(contractId, contract) =>
+              setSaleDraft({
+                ...saleDraft,
+                contractId,
+                client: saleDraft.client?.trim() ? saleDraft.client : contract?.counterparty ?? saleDraft.client,
+              })
+            }
+          />
+
           <div className="space-y-2">
             <Label htmlFor="amount">Сумма (₸) *</Label>
             <Input

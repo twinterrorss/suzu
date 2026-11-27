@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import CategorySelector from './CategorySelector';
 import VatRateSelect from '@/components/tax/VatRateSelect';
 import { useAuth } from '@/contexts/auth';
+import ContractSelect from '@/components/contracts/ContractSelect';
 import { defaultVatRate, isVatRate, type VatFields, type VatRate } from '@/utils/vat';
 
 interface Expense extends VatFields {
@@ -15,6 +16,7 @@ interface Expense extends VatFields {
   date: string;
   amount: number;
   status: 'оплачено' | 'ожидание';
+  contractId?: string;
 }
 
 interface Props {
@@ -46,6 +48,7 @@ const AddExpenseDialog: React.FC<Props> = ({ isOpen, onClose, onAddExpense, init
       amount: newExpense.amount || 0,
       status: newExpense.status || 'ожидание',
       vatRate: newExpense.vatRate,
+      ...(newExpense.contractId ? { contractId: newExpense.contractId } : {}),
     });
     
     setSaving(false); if (!saved) return;
@@ -106,6 +109,12 @@ const AddExpenseDialog: React.FC<Props> = ({ isOpen, onClose, onAddExpense, init
           {vatPayer && newExpense.vatRate && newExpense.vatRate !== 'none' && newExpense.vatRate !== '0' && (
             <p className="text-xs text-muted-foreground">В зачёт идёт НДС по ЭСФ от поставщика — плательщика НДС, если расход связан с облагаемым оборотом.</p>
           )}
+          <ContractSelect
+            id="expenseContract"
+            direction="purchase"
+            value={newExpense.contractId}
+            onChange={(contractId) => setNewExpense({...newExpense, contractId})}
+          />
           <div className="flex gap-2 justify-end">
             <Button variant="outline" onClick={onClose}>
               Отмена

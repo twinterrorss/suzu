@@ -15,6 +15,8 @@ export interface Sale extends VatFields {
   amount: number;
   status: 'оплачено' | 'ожидание';
   paymentMethod: 'Банк' | 'Наличные';
+  /** Optional link to a contract with a buyer. */
+  contractId?: string;
 }
 
 const defaultPaymentMethod: Sale['paymentMethod'] = "Банк";
@@ -113,6 +115,7 @@ export function useSalesLogic() {
         amount: Number(saleDraft.amount),
         status: saleDraft.status as Sale['status'],
         paymentMethod: saleDraft.paymentMethod as Sale['paymentMethod'],
+        ...(saleDraft.contractId ? { contractId: saleDraft.contractId } : {}),
       }, vatRate);
       if (!(await setAllSales(sales => [saleToAdd, ...sales]))) return false;
       toast.success('Продажа успешно добавлена');

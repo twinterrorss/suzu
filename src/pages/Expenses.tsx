@@ -22,6 +22,8 @@ export interface Expense extends VatFields {
   date: string;
   amount: number;
   status: 'оплачено' | 'ожидание';
+  /** Optional link to a contract with a supplier. */
+  contractId?: string;
 }
 
 const parseRuDate = parseBusinessDate;
