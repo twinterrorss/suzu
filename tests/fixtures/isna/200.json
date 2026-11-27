@@ -1,0 +1,267 @@
+{
+ "periodType": "QUARTER",
+ "periodValue": 0,
+ "fnoYear": 0,
+ "taxpayerType": "IP",
+ "taxpayerCode": "",
+ "taxpayerNameRu": "",
+ "taxpayerNameKk": "",
+ "taxpayerNameEn": "",
+ "taxpayerNameQq": "",
+ "taxpayerCategories": [],
+ "creatorType": "IP",
+ "creatorCode": "",
+ "creatorNameRu": "",
+ "creatorNameKk": "",
+ "creatorNameEn": "",
+ "creatorNameQq": "",
+ "declarationTypes": [
+  "NEXT_PRIORITY"
+ ],
+ "ogdCodeByLocation": null,
+ "ogdCodeByResidence": null,
+ "currencyCode": "KZT",
+ "noticeNumber": "",
+ "noticeDate": null,
+ "fnoContent": {
+  "type": "fno200",
+  "taxpayerResponsibility": {
+   "fullNameOfHead": "",
+   "isResponsible": true,
+   "declarationDate": "",
+   "fullNameOfAuthorizedPerson": null,
+   "fullNameOfEmployeeWhoAcceptedDeclaration": null,
+   "declarationReceiptDate": null,
+   "declarationIncomingNumber": null,
+   "postmarkDate": null,
+   "beneficiaryOfIPNAndSocialTaxCode": null,
+   "beneficiaryOfSocialPaymentsCode": null
+  },
+  "commonInfo": {
+   "_7": false,
+   "_9": "",
+   "_10": {
+    "_1": 0,
+    "_2": 0,
+    "_3": 0,
+    "_4": null,
+    "_5": null,
+    "_6": null
+   },
+   "_11": false,
+   "selectedApplications": [
+    ""
+   ],
+   "_13": null,
+   "_14": null,
+   "_15": null
+  },
+  "calculatedIndicators": {
+   "_001": {
+    "I": 0,
+    "II": 0,
+    "III": 0,
+    "total": 0
+   },
+   "_002": {
+    "I": 0,
+    "II": 0,
+    "III": 0,
+    "total": 0
+   },
+   "_003": {
+    "I": null,
+    "II": null,
+    "III": null,
+    "total": null
+   },
+   "_004": {
+    "I": 0,
+    "II": 0,
+    "III": 0,
+    "total": 0
+   },
+   "_005": {
+    "I": null,
+    "II": null,
+    "III": null,
+    "total": null
+   },
+   "_006": {
+    "I": null,
+    "II": null,
+    "III": null,
+    "total": null
+   },
+   "_007": {
+    "I": 0,
+    "II": 0,
+    "III": 0,
+    "total": 0
+   },
+   "_008": {
+    "I": 0,
+    "II": 0,
+    "III": 0,
+    "total": 0
+   },
+   "_009": {
+    "I": 0,
+    "II": 0,
+    "III": 0,
+    "total": 0
+   },
+   "_010": {
+    "I": 0,
+    "II": 0,
+    "III": 0,
+    "total": 0
+   },
+   "_011": {
+    "I": 0,
+    "II": 0,
+    "III": 0,
+    "total": 0
+   },
+   "_012": {
+    "I": 0,
+    "II": 0,
+    "III": 0,
+    "total": 0
+   },
+   "_013": {
+    "I": 0,
+    "II": 0,
+    "III": 0,
+    "total": 0
+   },
+   "_014": {
+    "I": 0,
+    "II": 0,
+    "III": 0,
+    "total": 0
+   },
+   "_015": {
+    "I": null,
+    "II": null,
+    "III": null,
+    "total": null
+   }
+  },
+  "application_01": {
+   "_001": {
+    "I": 0,
+    "II": 0,
+    "III": 0,
+    "total": 0,
+    "A": 0,
+    "B": null,
+    "C": null,
+    "D": null,
+    "E": null
+   },
+   "_002": null,
+   "_003": {
+    "I": 0,
+    "II": 0,
+    "III": 0,
+    "total": 0
+   },
+   "_004": null,
+   "_005": null,
+   "_006": null,
+   "_007": {
+    "I": 0,
+    "II": 0,
+    "III": 0,
+    "total": 0
+   },
+   "_008": {
+    "I": 0,
+    "II": 0,
+    "III": 0,
+    "total": 0
+   },
+   "_009": {
+    "I": 0,
+    "II": 0,
+    "III": 0,
+    "total": 0
+   },
+   "_010": {
+    "I": null,
+    "II": null,
+    "III": null,
+    "total": null
+   },
+   "_011": {
+    "I": 0,
+    "II": 0,
+    "III": 0,
+    "total": 0
+   },
+   "_012": {
+    "I": 0,
+    "II": 0,
+    "III": 0,
+    "total": 0
+   },
+   "_013": {
+    "I": null,
+    "II": null,
+    "III": null
+   },
+   "_014": {
+    "I": null,
+    "II": null,
+    "III": null
+   },
+   "_015": {
+    "I": null,
+    "II": null,
+    "III": null
+   },
+   "_016": {
+    "I": 0,
+    "II": 0,
+    "III": 0,
+    "total": 0
+   },
+   "_017": {
+    "I": 0,
+    "II": 0,
+    "III": 0,
+    "total": 0
+   },
+   "_018": {
+    "I": 0,
+    "II": 0,
+    "III": 0,
+    "total": 0
+   },
+   "_019": {
+    "I": 0,
+    "II": 0,
+    "III": 0,
+    "total": 0
+   },
+   "_020": {
+    "I": 0,
+    "II": 0,
+    "III": 0,
+    "total": 0
+   },
+   "_021": {
+    "I": 0,
+    "II": 0,
+    "III": 0,
+    "total": 0
+   }
+  },
+  "application_02": [],
+  "application_03": [],
+  "application_04": [],
+  "application_05": [],
+  "application_06": []
+ }
+}

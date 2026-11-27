@@ -19,10 +19,17 @@ export interface Data300 extends CommonData {
   inputVat: number | null;
   /** Excess of input VAT accumulated by previous declarations, for 300.00.027 II. */
   priorExcess: number;
+  /** Field 10: series (5 digits) and number (7 digits) of the VAT registration certificate. Absent in older drafts. */
+  vatCertSeries?: string;
+  vatCertNumber?: string;
 }
 export type Declaration300 = Declaration<'300.00', Data300>;
 
-export const emptyData300 = (company: Company): Data300 => ({ ...emptyCommon(company), method: 'proportional', inputVat: null, priorExcess: 0 });
+/** A new 300.00; the VAT certificate is carried over from the previous declaration. */
+export const emptyData300 = (company: Company, previous?: Partial<Data300>): Data300 => ({
+  ...emptyCommon(company), method: 'proportional', inputVat: null, priorExcess: 0,
+  vatCertSeries: previous?.vatCertSeries ?? '', vatCertNumber: previous?.vatCertNumber ?? '',
+});
 
 const base = (t: VatTotals, rate: '16' | '10' | '5' | '0' | 'none') => tenge(cents(t.byRate[rate].gross) - cents(t.byRate[rate].vat));
 const vat = (t: VatTotals, rate: '16' | '10' | '5') => tenge(cents(t.byRate[rate].vat));
@@ -41,6 +48,9 @@ export function build300(input: { declaration: Declaration300; company: Company;
   const warnings: string[] = [];
   const draft = draftYearWarning(year);
   if (draft) warnings.push(draft);
+  if (!/^\d{5}$/.test(data.vatCertSeries ?? '') || !/^\d{7}$/.test(data.vatCertNumber ?? '')) {
+    errors.push('Укажите серию (5 цифр) и номер (7 цифр) свидетельства о постановке на учёт по НДС (поле 10).');
+  }
   if (!company.vat_payer) errors.push('Компания не отмечена плательщиком НДС в реквизитах: декларацию 300.00 сдают только плательщики НДС.');
   const reader = amountReader(errors);
   const { from, to } = quarterBounds({ year, quarter: period as 1 | 2 | 3 | 4 });
@@ -131,6 +141,7 @@ export function build300(input: { declaration: Declaration300; company: Company;
   const header: [string, string][] = [
     ...commonHeader(company, '300.00', year, period, kind, data),
     ['Метод отнесения в зачёт НДС', data.method === 'proportional' ? 'пропорциональный' : 'через ведение раздельного учёта'],
+    ['Свидетельство по НДС', data.vatCertSeries && data.vatCertNumber ? `серия ${data.vatCertSeries} № ${data.vatCertNumber}` : ''],
     ['Способ выписки и получения счетов-фактур', 'в электронном виде'],
   ];
   return {

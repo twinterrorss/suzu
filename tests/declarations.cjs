@@ -117,14 +117,14 @@ const D100 = require('../src/utils/declarations/form100.ts');
 const V = require('../src/utils/vat.ts');
 const common = {noticeNumber:'',noticeDate:'',director:'Иванов И.',ogdLocation:'6205',submitDate:'',currency:'KZT',resident:true};
 const decl = (form,period,data,year=2026) => ({id:'x',form,year,period,kind:'regular',status:'draft',updatedAt:'',data:{...common,...data}});
-const cell = (result,code,i=0) => { for(const s of result.sections) for(const r of s.rows) if(r.code===code){const c=r.cells[i];return c===null?null:'amount' in c?c.amount:'percent' in c?c.percent:c.text;} throw new Error('no line '+code); };
+const cell = (result,code,i=0) => { for(const s of result.sections) for(const r of s.rows) if(r.code===code){const c=r.cells[i];return c===null?null:'amount' in c?c.amount:'percent' in c?c.percent:'count' in c?c.count:c.text;} throw new Error('no line '+code); };
 const LLP_VAT = {...LLP,tax_regime:'general',vat_payer:true};
 
 test('300.00: turnover by rate, zero-rated and exempt, proportional and separate offset, excess',()=>{
   const sales=[V.withVat({date:'2026-10-05',amount:1160},'16'),V.withVat({date:'2026-11-15',amount:550},'10'),V.withVat({date:'2026-12-31',amount:500},'0'),
     V.withVat({date:'2026-12-01',amount:300},'none'),V.withVat({date:'2026-09-30',amount:116000},'16'),{date:'2026-11-01',amount:7}];
   const expenses=[V.withVat({date:'2026-10-10',amount:580},'16'),V.withVat({date:'2026-10-11',amount:200},'none')];
-  const build=(data,company=LLP_VAT)=>D300.build300({declaration:decl('300.00',4,{...D300.emptyData300(company),...common,...data}),company,sales,expenses});
+  const build=(data,company=LLP_VAT)=>D300.build300({declaration:decl('300.00',4,{...D300.emptyData300(company,{vatCertSeries:'60001',vatCertNumber:'0012345'}),...common,...data}),company,sales,expenses});
   const r=build({});
   assert.deepEqual(r.errors,[]); assert.equal(r.inputErrors,0);
   assert.deepEqual([cell(r,'300.00.001',0),cell(r,'300.00.001',1)],[1500,210]);
@@ -180,7 +180,9 @@ test('200.00 and 200.01 from payrolls: monthly taxes and bases, social tax by re
   assert.equal(cell(ip,'200.00.005',3),0);
   assert.deepEqual(['200.00.004','200.00.009','200.00.012','200.00.014'].map(c=>cell(ip,c,0)),[8500,4250,5950,2975]);
   assert.equal(cell(ip,'200.01.012',3),255000); assert.equal(cell(ip,'200.01.021',0),119000);
-  assert.ok(ip.header.some(([k,v])=>k.startsWith('Общая численность')&&v==='2 / 2 / 2'));
+  // Field 10 counts employees only; line 200.01.016 of an entrepreneur counts employees and himself.
+  assert.ok(ip.header.some(([k,v])=>k.startsWith('Общая численность')&&v==='1 / 1 / 1'));
+  assert.deepEqual([0,1,2,3].map(i=>cell(ip,'200.01.016',i)),[2,2,2,6]);
   assert.match(build({...IP,tax_regime:'general'},{ipIncome:[80000,85000,85000]}).errors.join(' '),/1 МЗП/);
   assert.match(build({...LLP,tax_regime:'general'},{foreignEmployees:[2,0,0]}).errors.join(' '),/Иностранцев/);
   assert.match(build({...LLP,tax_regime:'general'},{},3).warnings.join(' '),/нет ведомостей/);

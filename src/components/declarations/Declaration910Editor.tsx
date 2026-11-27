@@ -8,6 +8,8 @@ import type { PayrollRecord } from '@/utils/payroll';
 import { MONTHS } from '@/utils/payroll';
 import { errorMessage } from '@/lib/errors';
 import { printHtml } from '@/utils/exportData';
+import { isna910, isnaBlockers, isnaFileName, isnaNotes } from '@/utils/declarations/isna';
+import { IsnaButton, IsnaNotes } from './IsnaDownload';
 import {
   DECLARATION_KINDS, DECLARATION_STATUSES, build910, formatTenge, halfLabel, halfYearIncome, suggestReduction,
   type Data910, type Declaration910, type DeclarationKind, type Place910,
@@ -64,6 +66,8 @@ const Declaration910Editor = ({ declaration, onSave, onDelete }: Props) => {
     catch (error) { buildError = errorMessage(error); }
   }
   const dirty = JSON.stringify(draft) !== JSON.stringify(declaration);
+  const isnaBlocked = result ? isnaBlockers({ form: draft.form, kind: draft.kind, errors: result.errors, inputErrors: result.inputErrors }) : [];
+  const isnaBuild = result ? () => isna910(draft, company, result) : null;
 
   const save = async (next = draft) => {
     setBusy(true);
@@ -81,12 +85,14 @@ const Declaration910Editor = ({ declaration, onSave, onDelete }: Props) => {
         <div className="flex flex-wrap gap-2">
           {!locked && <Button disabled={busy || !dirty || !result || result.inputErrors > 0 || !Number.isFinite(data.places.reduce((s, p) => s + p.rate, 0))} onClick={() => void save()}>Сохранить</Button>}
           <Button variant="outline" disabled={!result} onClick={() => result && printHtml(title, declaration910Html(draft, result), 'A4 portrait')}>Печать / PDF</Button>
+          <IsnaButton fileName={isnaFileName(draft.form, draft.year, draft.period, company.bin_iin)} build={isnaBuild} blockers={isnaBlocked} />
           {locked
             ? <Button variant="outline" disabled={busy} onClick={() => void save({ ...draft, status: 'draft' })}>Вернуть в черновик</Button>
             : <Button variant="outline" disabled={busy || dirty || !result || result.errors.length > 0} onClick={() => void save({ ...draft, status: 'submitted' })}>Отметить как сданную</Button>}
           {!locked && <Button variant="ghost" disabled={busy} onClick={() => { if (window.confirm('Удалить декларацию?')) void onDelete(); }}>Удалить</Button>}
         </div>
       </div>
+      {result && <IsnaNotes blockers={isnaBlocked} notes={isnaNotes(draft.form, company)} />}
       {dirty && <p role="status" className="text-sm">Есть несохранённые изменения.</p>}
       {loadingSources && <p role="status" className="text-sm">Загружаем продажи и ведомости…</p>}
       {buildError && <Alert variant="destructive"><AlertDescription>{buildError}</AlertDescription></Alert>}
@@ -236,7 +242,7 @@ const Declaration910Editor = ({ declaration, onSave, onDelete }: Props) => {
             </AlertDescription></Alert>
           )}
           {result.warnings.map(w => <Alert key={w}><AlertTriangle className="h-4 w-4" /><AlertDescription>{w}</AlertDescription></Alert>)}
-          <p className="text-xs text-muted-foreground">Черновик по бланку 2026 года (приказ МФ РК № 695, приложение 27). Перенесите значения в кабинет налогоплательщика ИСНА и сверьте с бухгалтером. Загрузка файлом (JSON) появится, когда будет получен официальный формат.</p>
+          <p className="text-xs text-muted-foreground">Черновик по бланку 2026 года (приказ МФ РК № 695, приложение 27). Перенесите значения в кабинет налогоплательщика ИСНА или загрузите файл кнопкой «Скачать для ИСНА» и сверьте с бухгалтером.</p>
         </div>
       )}
     </div>

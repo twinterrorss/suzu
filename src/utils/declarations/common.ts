@@ -100,8 +100,8 @@ export function commonHeader(company: Company, form: FormCode, year: number, per
   ];
 }
 
-/** A cell: an amount in tenge, a percent, text, or empty. */
-export type Cell = { amount: number } | { percent: number } | { text: string } | null;
+/** A cell: an amount in tenge, a percent, a number of persons, text, or empty. */
+export type Cell = { amount: number } | { percent: number } | { count: number } | { text: string } | null;
 export const amountCell = (tiyn: bigint): Cell => ({ amount: money(tiyn) });
 export interface FormRow { code: string; label: string; cells: Cell[] }
 export interface FormSection { title: string; columns: string[]; rows: FormRow[] }
@@ -116,11 +116,13 @@ export interface FormResult {
   errors: string[];
   warnings: string[];
   inputErrors: number;
+  /** Header values the ISNA export needs as data rather than text. */
+  meta?: { staff?: number[]; foreign?: number[]; categories?: string[] };
 }
 
 const fmt = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 });
 export const formatCell = (cell: Cell) =>
-  cell === null ? '' : 'amount' in cell ? fmt.format(cell.amount) : 'percent' in cell ? cell.percent.toFixed(2).replace('.', ',') + '%' : cell.text;
+  cell === null ? '' : 'amount' in cell ? fmt.format(cell.amount) : 'percent' in cell ? cell.percent.toFixed(2).replace('.', ',') + '%' : 'count' in cell ? String(cell.count) : cell.text;
 
 /** Percent with two decimals of a / b, or null when b is zero. */
 export const percent = (a: bigint, b: bigint): number | null => b === 0n ? null : Number(roundedRatio(a * 10000n, b)) / 100;

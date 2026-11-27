@@ -73,7 +73,8 @@ export function entrepreneurOwnPayments(year: number, declared: readonly bigint[
   return declared.map(income => {
     const opvBase = min(income, 50n * mzp);
     const opv = tenge((opvBase + 5n) / 10n);
-    const soBase = min(max(income - opv, mzp), 7n * mzp);
+    // An entrepreneur's own social contributions: declared income within 1–7 MZP, without deducting ОПВ.
+    const soBase = min(max(income, mzp), 7n * mzp);
     const opvrBase = max(opvBase, mzp);
     return {
       declared: income, opvBase, opv, soBase, so: tenge((soBase * 5n + 50n) / 100n),

@@ -1,0 +1,374 @@
+{
+ "taxpayerCode": "",
+ "periodType": "QUARTER",
+ "periodValue": 0,
+ "fnoYear": 0,
+ "taxpayerNameRu": "",
+ "taxpayerNameEn": "",
+ "taxpayerNameKk": "",
+ "taxpayerNameQq": "",
+ "taxpayerType": "IP",
+ "creatorCode": "",
+ "creatorType": "IP",
+ "creatorNameRu": "",
+ "creatorNameKk": "",
+ "creatorNameEn": "",
+ "creatorNameQq": "",
+ "declarationTypes": [
+  "NEXT_PRIORITY"
+ ],
+ "ogdCodeByLocation": null,
+ "ogdCodeByResidence": null,
+ "currencyCode": "KZT",
+ "noticeNumber": "",
+ "noticeDate": null,
+ "taxpayerCategories": [],
+ "fnoContent": {
+  "type": "fno300",
+  "taxpayerResponsibility": {
+   "fullNameOfHead": "",
+   "isResponsible": true,
+   "declarationDate": "",
+   "fullNameOfAuthorizedPerson": null,
+   "fullNameOfEmployeeWhoAcceptedDeclaration": null,
+   "declarationReceiptDate": null,
+   "declarationIncomingNumber": null,
+   "postmarkDate": null
+  },
+  "commonInfo": {
+   "selectedApplications": [
+    ""
+   ],
+   "_7A": "",
+   "_7B": null,
+   "_9": "",
+   "_10A": "",
+   "_10B": "",
+   "_12": {
+    "A": false,
+    "B": true
+   },
+   "_13": {
+    "A": false,
+    "B": true
+   }
+  },
+  "VATCalculation": {
+   "_001": {
+    "A": {
+     "value": 0
+    },
+    "B": {
+     "value": 0
+    }
+   },
+   "_001_I": {
+    "A": 0,
+    "B": 0
+   },
+   "_001_I_1": {
+    "A": 0,
+    "B": 0
+   },
+   "_001_I_2": {
+    "A": null,
+    "B": null
+   },
+   "_001_I_3": {
+    "A": null,
+    "B": null
+   },
+   "_001_I_4": {
+    "total": null,
+    "A": null,
+    "B": null
+   },
+   "_001_II": {
+    "A": null,
+    "B": null
+   },
+   "_002": null,
+   "_003_A": {
+    "value": 0,
+    "manual": true
+   },
+   "_003_B": {
+    "value": 0,
+    "manual": true
+   },
+   "_004_A": null,
+   "_005": {
+    "value": null,
+    "manual": true
+   },
+   "_006": 0,
+   "_006_I": 0,
+   "_007": {
+    "value": 0,
+    "manual": true
+   },
+   "_008": null,
+   "_009": null,
+   "_010": null,
+   "_011": {
+    "value": null,
+    "manual": true
+   },
+   "_012": 0
+  },
+  "amountOfVAT": {
+   "_013": {
+    "A": {
+     "value": 0
+    },
+    "B": {
+     "value": 0
+    }
+   },
+   "_013_I": {
+    "A": 0,
+    "B": 0
+   },
+   "_013_II": {
+    "A": null,
+    "B": null
+   },
+   "_013_II_1": {
+    "A": null,
+    "B": null
+   },
+   "_013_II_2": {
+    "A": null,
+    "B": null
+   },
+   "_014": {
+    "A": {
+     "value": null,
+     "manual": true
+    },
+    "B": {
+     "value": null,
+     "manual": true
+    }
+   },
+   "_015": {
+    "A": 0,
+    "B": null
+   },
+   "_016_I": {
+    "A": null,
+    "B": null
+   },
+   "_016_II": {
+    "A": null,
+    "B": null
+   },
+   "_017": {
+    "value": null,
+    "manual": true
+   },
+   "_018": null,
+   "_019": null,
+   "_020": {
+    "A": null,
+    "B": null
+   },
+   "_021": 0,
+   "_022": {
+    "value": null,
+    "manual": true
+   },
+   "_023": 0,
+   "_024": {
+    "_024_I": null,
+    "_024_II": null,
+    "_024_III": null,
+    "_024": null
+   },
+   "_025": {
+    "I": 0,
+    "II": null,
+    "III": null,
+    "IV": null
+   },
+   "_026": {
+    "I": null,
+    "II": null,
+    "III": null
+   },
+   "_027": {
+    "I": null,
+    "II": null
+   },
+   "_028": {
+    "value": null,
+    "manual": true
+   },
+   "_029": {
+    "A": {
+     "value": null,
+     "manual": true
+    },
+    "B": {
+     "value": null,
+     "manual": true
+    }
+   }
+  },
+  "VATCalculations": {
+   "_030": {
+    "I": {
+     "value": 0,
+     "manual": true
+    },
+    "II": {
+     "value": null,
+     "manual": true
+    }
+   },
+   "_031_B": null
+  },
+  "claimsForTheRefund": {
+   "_032": {
+    "_032": null,
+    "I": false,
+    "II": false,
+    "III_A": null,
+    "III_B": null
+   },
+   "numbers": {
+    "I": null,
+    "II": null
+   }
+  },
+  "application_01": {
+   "_001": {
+    "B_I": null,
+    "B_II": null,
+    "B_III": null,
+    "B_IV": null,
+    "B_V": null,
+    "B": null
+   },
+   "_002B": null,
+   "_003": {
+    "B": {
+     "manual": false,
+     "value": null
+    },
+    "table": []
+   },
+   "_004_B": null,
+   "_005_B": null,
+   "_006_B": null,
+   "_007_B": null,
+   "_008_B": null
+  },
+  "application_02": {
+   "_001": {
+    "B": null,
+    "table": []
+   },
+   "_002B": null,
+   "_003B": null,
+   "_004B": null,
+   "_005B": null,
+   "_006B": null,
+   "_007B": null,
+   "_008B": null,
+   "_009B": null,
+   "_010": {
+    "B": null,
+    "table": []
+   },
+   "_011": null,
+   "_012": null,
+   "_013": null,
+   "_014": null
+  },
+  "application_03": {
+   "_001": {
+    "A": null,
+    "B": null
+   },
+   "I": {
+    "A": null,
+    "B": null
+   },
+   "II": {
+    "A": null,
+    "B": null
+   },
+   "III": {
+    "A": null,
+    "B": null
+   },
+   "IV": {
+    "A": null,
+    "B": null
+   },
+   "V": {
+    "A": null,
+    "B": null
+   },
+   "VI": {
+    "A": null,
+    "B": null
+   },
+   "VII": {
+    "A": null,
+    "B": null
+   },
+   "VIII": {
+    "A": null,
+    "B": null
+   },
+   "IX": {
+    "A": null,
+    "B": null
+   }
+  },
+  "application_04": [],
+  "application_05": {
+   "_001": {
+    "A": 0,
+    "B": 0,
+    "table": [
+     {
+      "I": "",
+      "I_A": 0,
+      "I_B": 0,
+      "index": 0
+     }
+    ]
+   },
+   "_002": {
+    "A": null,
+    "B": null
+   },
+   "_003": {
+    "A": null,
+    "B": null
+   },
+   "_004": {
+    "A": 0,
+    "B": 0
+   },
+   "_005_A": null,
+   "_006": {
+    "A": null,
+    "table": []
+   },
+   "_007": {
+    "B": null,
+    "table": []
+   },
+   "_008_B": null,
+   "_009_B": null,
+   "_010_B": null
+  },
+  "application_06": [],
+  "application_07": [],
+  "application_08": []
+ }
+}

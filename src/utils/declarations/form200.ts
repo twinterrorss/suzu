@@ -98,7 +98,11 @@ export function build200(input: { declaration: Declaration200; company: Company;
     row('200.01.010', 'Начисленные доходы, с которых исчисляются обязательные профессиональные пенсионные взносы', zeros),
     row('200.01.011', 'Начисленные доходы, с которых исчисляются обязательные пенсионные взносы работодателя', pick(m => m.opvrBase)),
     row('200.01.012', 'Заявляемый доход в свою пользу', own ? own.map(o => o.declared) : zeros),
-    row('200.01.016', 'Доходы работника, облагаемые социальным налогом', generalEntity ? pick(m => m.socialTaxBase) : zeros),
+    generalIp
+      // Line 016 for an entrepreneur on the general regime: the number of employees including himself.
+      ? { code: '200.01.016', label: 'Численность работников, включая индивидуального предпринимателя (объект социального налога ИП)',
+          cells: [...months.map(m => ({ count: m.employees + 1 })), { count: months.reduce((a, m) => a + m.employees + 1, 0) }] }
+      : row('200.01.016', 'Доходы работника, облагаемые социальным налогом', generalEntity ? pick(m => m.socialTaxBase) : zeros),
     row('200.01.017', 'Доходы физических лиц, с которых исчисляются социальные отчисления', pick(m => m.soBase)),
     row('200.01.018', 'Доход, с которого исчисляются социальные отчисления в свою пользу', own ? own.map(o => o.soBase) : zeros),
     row('200.01.019', 'Доходы, с которых исчисляются отчисления на обязательное социальное медицинское страхование', pick(m => m.oosmsBase)),
@@ -110,7 +114,8 @@ export function build200(input: { declaration: Declaration200; company: Company;
     if (!Number.isInteger(v) || v < 0 || v > months[i].employees) { errors.push(`Иностранцев за ${MONTHS[monthIndexes[i]].toLowerCase()}: целое число от 0 до общей численности.`); return 0; }
     return v;
   });
-  const staff = months.map(m => m.employees + (generalIp ? 1 : 0));
+  // Field 10 counts employees with income in the month; the entrepreneur himself is not an employee.
+  const staff = months.map(m => m.employees);
   const categories = [simplified && 'D — СНР на основе упрощённой декларации'].filter(Boolean).join(', ');
   const header: [string, string][] = [
     ...commonHeader(company, '200.00', year, period, kind, data),
@@ -131,5 +136,6 @@ export function build200(input: { declaration: Declaration200; company: Company;
     summary: [['Всего налогов и платежей за квартал', Number(payable) / 100]],
     deadlines: [['Сдать декларацию 200.00', taxDeadline(year, period * 3 + 2, 15)], ['Уплатить налоги и платежи', 'до 25 числа месяца, следующего за месяцем выплаты дохода']],
     errors, warnings, inputErrors: reader.inputErrors,
+    meta: { staff, foreign, categories: simplified ? ['D'] : [] },
   };
 }

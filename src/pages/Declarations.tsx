@@ -19,6 +19,11 @@ import type { EntityType, TaxRegime } from '@/lib/companyRequisites';
 
 type AnyDeclaration = Declaration910 | Declaration300 | Declaration200 | Declaration100;
 
+/** Data of the latest 300.00 by period, to carry the VAT certificate over. */
+const latest300 = (rows: readonly AnyDeclaration[]) => rows
+  .filter((d): d is Declaration300 => d.form === '300.00')
+  .sort((a, b) => b.year - a.year || b.period - a.period)[0]?.data;
+
 /** The form a company files most often: 910.00 on the simplified regime, else 300.00 for VAT payers, else 200.00. */
 function suggestedForm(regime: string | null | undefined, vatPayer: boolean): FormCode {
   return regime === 'simplified' ? '910.00' : vatPayer ? '300.00' : '200.00';
@@ -87,7 +92,7 @@ const Declarations = () => {
     const base = { id: crypto.randomUUID(), year, period, kind, status: 'draft' as const, updatedAt: new Date().toISOString() };
     const declaration: AnyDeclaration =
       form === '910.00' ? { ...base, form, period: period as 1 | 2, data: emptyData910(company, year) }
-      : form === '300.00' ? { ...base, form, data: emptyData300(company) }
+      : form === '300.00' ? { ...base, form, data: emptyData300(company, latest300(declarations)) }
       : form === '200.00' ? { ...base, form, data: emptyData200(company, year) }
       : { ...base, form, period: 1, data: emptyData100(company) };
     if (await saveDeclarations(rows => [declaration, ...rows])) {

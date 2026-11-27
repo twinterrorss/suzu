@@ -230,8 +230,8 @@ export function build910({ declaration, company, ledgerIncome, suggestedReductio
       if (declared < mzp) errors.push(`Соцплатежи ИП, месяц ${m + 1}: заявленный доход не может быть меньше 1 МЗП (${fmt(params.mzp)}).`);
       const opvBase = declared < 50n * mzp ? declared : 50n * mzp;
       const opv = tenge(roundedRatio(opvBase, 10n));
-      const soBaseRaw = declared - opv;
-      const soBase = soBaseRaw < mzp ? mzp : soBaseRaw > 7n * mzp ? 7n * mzp : soBaseRaw;
+      // Own social contributions: declared income within 1–7 MZP, without deducting ОПВ.
+      const soBase = declared < mzp ? mzp : declared > 7n * mzp ? 7n * mzp : declared;
       const opvrBase = declared < mzp ? mzp : opvBase;
       rows.so.push(soBase);
       rows.soTax.push(tenge(roundedRatio(soBase * 5n, 100n)));

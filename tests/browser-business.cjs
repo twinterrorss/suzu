@@ -232,14 +232,25 @@ const B = '00000000-0000-4000-8000-000000000002';
     // Proportional method: 600 × 29,89% = 179; payable 1 600 − 179.
     assert.equal(await cellText('line-300.00.007-1'), '29,89%');
     assert.equal(await cellText('line-300.00.030 I-1'), '1 421');
+    await page.getByTestId('declaration-errors').getByText(/свидетельства/).waitFor();
+    assert.equal(await page.getByTestId('isna-download').isDisabled(), true, 'no ISNA file while the declaration has errors');
+    await page.getByLabel('Свидетельство по НДС: серия', {exact:true}).fill('60001');
+    await page.getByLabel('Свидетельство по НДС: номер', {exact:true}).fill('0012345');
     assert.equal(await page.getByTestId('declaration-errors').count(), 0);
+    // ISNA file: UTF-8 with a byte order mark, the 1C structure, values from the form.
+    const [vatDownload] = await Promise.all([page.waitForEvent('download'), page.getByTestId('isna-download').click()]);
+    assert.match(vatDownload.suggestedFilename(), /^300\.00_2026_4_\d{12}\.json$/);
+    const vatText = require('node:fs').readFileSync(await vatDownload.path(), 'utf8');
+    assert.equal(vatText.charCodeAt(0), 0xFEFF);
+    const vatJson = JSON.parse(vatText.slice(1));
+    assert.deepEqual([vatJson.fnoContent.type, vatJson.periodValue, vatJson.fnoContent.commonInfo._10A, vatJson.fnoContent.VATCalculations._030.I.value], ['fno300', 4, '60001', 1421]);
     await page.getByRole('button', {name:'Сохранить', exact:true}).click();
     await page.getByRole('status').filter({hasText:'Есть несохранённые изменения'}).waitFor({state:'hidden'});
     await page.getByRole('button', {name:'Отметить как сданную', exact:true}).click();
     await page.getByRole('button', {name:'Вернуть в черновик', exact:true}).waitFor();
     const [vatReturn] = await records('declarations');
     assert.deepEqual([vatReturn.form, vatReturn.period, vatReturn.status, vatReturn.data.inputVat, vatReturn.data.ogdLocation], ['300.00', 4, 'submitted', 600, '6205']);
-    console.log('PASS declaration 300.00: turnover by rate, exempt sales, proportional offset, save, submitted');
+    console.log('PASS declaration 300.00: turnover by rate, exempt sales, proportional offset, VAT certificate, ISNA file, save, submitted');
 
     // Contracts: validation, a contract with a buyer, a sale linked to it, execution, delete guard, print.
     await context.addInitScript(() => { window.print = () => { window.top.__prints = (window.top.__prints || 0) + 1; }; });
@@ -382,6 +393,9 @@ const B = '00000000-0000-4000-8000-000000000002';
     await page.getByLabel('G. Ставка, %', {exact:true}).fill('3');
     assert.equal(await lineValue('910.00.004'), '1 004'); // 33 457 × 3% = 1 003,71
     assert.equal(await page.getByTestId('declaration-errors').count(), 0);
+    const [simplifiedDownload] = await Promise.all([page.waitForEvent('download'), page.getByTestId('isna-download').click()]);
+    const simplifiedJson = JSON.parse(require('node:fs').readFileSync(await simplifiedDownload.path(), 'utf8').slice(1));
+    assert.deepEqual([simplifiedJson.periodType, simplifiedJson.fnoContent.calculatedTax._004, simplifiedJson.fnoContent.application_01.table[0].G], ['HALF_YEAR', 1004, 3]);
     await page.getByRole('button', {name:'Сохранить', exact:true}).click();
     await page.getByRole('status').filter({hasText:'Есть несохранённые изменения'}).waitFor({state:'hidden'});
     await page.reload(); await page.getByRole('heading', {name:'Форма 910.00 — II полугодие 2026', exact:true}).waitFor();
@@ -394,7 +408,7 @@ const B = '00000000-0000-4000-8000-000000000002';
     await page.getByRole('link', {name:'← Все декларации', exact:true}).click();
     await page.getByRole('cell', {name:'Сдана', exact:true}).first().waitFor();
     assert.equal(await page.getByRole('cell', {name:'Сдана', exact:true}).count(), 2);
-    console.log('PASS declaration 910.00: ledger income, 4%/3% tax, IP social payments, validation, save, reload, submitted lock');
+    console.log('PASS declaration 910.00: ledger income, 4%/3% tax, IP social payments, validation, ISNA file, save, reload, submitted lock');
 
     await open('/employees'); await page.getByRole('button', {name:'Удалить: Тестовый Сотрудник',exact:true}).click();
     failCollection = 'employees';

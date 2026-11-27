@@ -18,6 +18,8 @@ import { build300, ledgerInputVat, type Data300, type Declaration300 } from '@/u
 import { build200, type Data200, type Declaration200 } from '@/utils/declarations/form200';
 import { build100, ledger100, type Data100, type Declaration100 } from '@/utils/declarations/form100';
 import { formResultHtml } from '@/utils/declarations/printForm';
+import { isna200, isna300, isnaBlockers, isnaFileName, isnaNotes } from '@/utils/declarations/isna';
+import { IsnaButton, IsnaNotes } from './IsnaDownload';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -85,7 +87,7 @@ export function ResultView({ result }: { result: FormResult }) {
           </AlertDescription></Alert>
         )}
         {result.warnings.map(w => <Alert key={w}><AlertTriangle className="h-4 w-4" /><AlertDescription>{w}</AlertDescription></Alert>)}
-        <p className="text-xs text-muted-foreground">Черновик по бланку 2026 года (приказ МФ РК № 695). Перенесите значения в кабинет налогоплательщика ИСНА и сверьте с бухгалтером. Загрузка файлом (JSON) появится, когда будет получен официальный формат.</p>
+        <p className="text-xs text-muted-foreground">Черновик по бланку 2026 года (приказ МФ РК № 695). Перенесите значения в кабинет налогоплательщика ИСНА или загрузите файл кнопкой «Скачать для ИСНА» (200.00, 300.00) и сверьте с бухгалтером.</p>
       </div>
     </>
   );
@@ -130,6 +132,11 @@ const DeclarationEditor = ({ declaration, onSave, onDelete }: Props) => {
     } catch (error) { buildError = errorMessage(error); }
   }
   const dirty = JSON.stringify(draft) !== JSON.stringify(declaration);
+  const isnaBlocked = result ? isnaBlockers({ form: draft.form, kind: draft.kind, errors: result.errors, inputErrors: result.inputErrors }) : [];
+  const isnaBuild = !result ? null
+    : draft.form === '200.00' ? () => isna200(draft, company, result)
+    : draft.form === '300.00' ? () => isna300(draft, company, result)
+    : null;
   const save = async (next: AnyDeclaration = draft) => { setBusy(true); try { return await onSave(next); } finally { setBusy(false); } };
   const title = `Форма ${draft.form} — ${periodLabel(draft.form, draft.year, draft.period)}`;
   const data = draft.data;
@@ -146,12 +153,14 @@ const DeclarationEditor = ({ declaration, onSave, onDelete }: Props) => {
         <div className="flex flex-wrap gap-2">
           {!locked && <Button disabled={busy || !dirty || !result || result.inputErrors > 0} onClick={() => void save()}>Сохранить</Button>}
           <Button variant="outline" disabled={!result} onClick={() => result && printHtml(title, formResultHtml(result, data), 'A4 portrait')}>Печать / PDF</Button>
+          <IsnaButton fileName={isnaFileName(draft.form, draft.year, draft.period, company.bin_iin)} build={isnaBuild} blockers={isnaBlocked} />
           {locked
             ? <Button variant="outline" disabled={busy} onClick={() => void save({ ...draft, status: 'draft' })}>Вернуть в черновик</Button>
             : <Button variant="outline" disabled={busy || dirty || !result || result.errors.length > 0} onClick={() => void save({ ...draft, status: 'submitted' })}>Отметить как сданную</Button>}
           {!locked && <Button variant="ghost" disabled={busy} onClick={() => { if (window.confirm('Удалить декларацию?')) void onDelete(); }}>Удалить</Button>}
         </div>
       </div>
+      {result && <IsnaNotes blockers={isnaBlocked} notes={isnaNotes(draft.form, company)} />}
       {dirty && <p role="status" className="text-sm">Есть несохранённые изменения.</p>}
       {loading && <p role="status" className="text-sm">Загружаем данные учёта…</p>}
       {buildError && <Alert variant="destructive"><AlertDescription>{buildError}</AlertDescription></Alert>}
@@ -187,6 +196,8 @@ const DeclarationEditor = ({ declaration, onSave, onDelete }: Props) => {
               <Amount id="d-input-vat" label="НДС в зачёт по счетам-фактурам (300.00.013 I B), ₸" value={draft.data.inputVat} onChange={v => set300({ inputVat: v })}
                 auto={inputVatFromLedger ?? 0}
                 hint="Оставьте только НДС по ЭСФ от поставщиков — плательщиков НДС." />
+              <div className="space-y-1"><Label htmlFor="d-vat-series">Свидетельство по НДС: серия</Label><Input id="d-vat-series" inputMode="numeric" maxLength={5} placeholder="5 цифр" value={draft.data.vatCertSeries ?? ''} onChange={e => set300({ vatCertSeries: e.target.value.trim() })} /></div>
+              <div className="space-y-1"><Label htmlFor="d-vat-number">Свидетельство по НДС: номер</Label><Input id="d-vat-number" inputMode="numeric" maxLength={7} placeholder="7 цифр" value={draft.data.vatCertNumber ?? ''} onChange={e => set300({ vatCertNumber: e.target.value.trim() })} /></div>
               <Amount id="d-prior-excess" label="Превышение НДС в зачёт с прошлых периодов, ₸" value={draft.data.priorExcess} onChange={v => set300({ priorExcess: v ?? 0 })} />
             </>}
 

@@ -1,0 +1,127 @@
+{
+ "taxpayerCode": "",
+ "periodType": "HALF_YEAR",
+ "periodValue": 0,
+ "fnoYear": 0,
+ "taxpayerNameRu": "",
+ "taxpayerNameKk": "",
+ "taxpayerNameQq": "",
+ "taxpayerCategories": [
+  ""
+ ],
+ "taxpayerType": "IP",
+ "creatorCode": "",
+ "creatorType": "IP",
+ "creatorNameRu": "",
+ "creatorNameKk": "",
+ "creatorNameEn": "",
+ "creatorNameQq": "",
+ "declarationTypes": [
+  "NEXT_PRIORITY"
+ ],
+ "ogdCodeByLocation": null,
+ "ogdCodeByResidence": null,
+ "currencyCode": "KZT",
+ "noticeNumber": "",
+ "noticeDate": null,
+ "fnoContent": {
+  "type": "fno910",
+  "taxpayerResponsibility": {
+   "fullNameOfHead": "",
+   "isResponsible": true,
+   "declarationDate": "",
+   "fullNameOfAuthorizedPerson": null,
+   "fullNameOfEmployeeWhoAcceptedDeclaration": null,
+   "declarationReceiptDate": null,
+   "declarationIncomingNumber": null,
+   "postmarkDate": null
+  },
+  "commonInfo": {
+   "selectedApplications": [],
+   "_4": "",
+   "_8": "",
+   "_10": {
+    "A": "",
+    "B": "",
+    "C": "",
+    "D": "",
+    "E": "",
+    "F": "",
+    "G": "",
+    "H": "",
+    "I": "",
+    "J": "",
+    "K": "",
+    "L": ""
+   },
+   "_11": ""
+  },
+  "calculatedTax": {
+   "_001": null,
+   "_002": null,
+   "_003": null,
+   "_004": null
+  },
+  "calculatedSocialPaymentForIP": {
+   "_005": {
+    "I": null,
+    "II": null,
+    "III": null,
+    "IV": null,
+    "V": null,
+    "VI": null,
+    "total": null
+   },
+   "_006": {
+    "I": null,
+    "II": null,
+    "III": null,
+    "IV": null,
+    "V": null,
+    "VI": null,
+    "total": null
+   },
+   "_007": {
+    "I": null,
+    "II": null,
+    "III": null,
+    "IV": null,
+    "V": null,
+    "VI": null,
+    "total": null
+   },
+   "_008": {
+    "I": null,
+    "II": null,
+    "III": null,
+    "IV": null,
+    "V": null,
+    "VI": null,
+    "total": null
+   },
+   "_009": {
+    "I": null,
+    "II": null,
+    "III": null,
+    "IV": null,
+    "V": null,
+    "VI": null,
+    "total": null
+   },
+   "_010": {
+    "I": null,
+    "II": null,
+    "III": null,
+    "IV": null,
+    "V": null,
+    "VI": null,
+    "total": null
+   }
+  },
+  "application_01": {
+   "_3": null,
+   "_001": null,
+   "table": []
+  }
+ }
+}
