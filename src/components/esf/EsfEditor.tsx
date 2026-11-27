@@ -1,7 +1,7 @@
 // ESF form: buyer, contract and delivery, lines of goods and services, status in IS ESF, XML export.
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertTriangle, Download, Plus, Trash2 } from 'lucide-react';
+import { AlertTriangle, Download, Plus, RefreshCw, Send, Trash2 } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/auth';
 import { useDemoMode } from '@/contexts/demo';
@@ -9,6 +9,9 @@ import {
   CUSTOMER_KINDS, ESF_STATUSES, PAYMENT_FORMS, TRU_ORIGINS, esfErrors, esfFileName, esfImportXml, esfTotals, esfWarnings, isoToDots, itemAmounts, newItem, normalizeEsf,
   type CustomerKind, type Esf, type EsfCompany, type EsfErrors, type EsfItem, type EsfStatus, type PaymentForm, type TruOrigin,
 } from '@/utils/esf';
+import { canSend, isLocked, remoteStatusLabel } from '@/utils/esf';
+import EsfSendDialog from './EsfSendDialog';
+import { toast } from 'sonner';
 import { contractLabel, type Contract } from '@/utils/contracts';
 import { VAT_RATES, VAT_RATE_SHORT, type VatRate } from '@/utils/vat';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -33,6 +36,13 @@ type ClientOption = { id: string; name: string; bin_iin: string; type: string; a
 const clientKind = (type: string): CustomerKind => type === 'ip' ? 'ip' : type === 'private' ? 'individual' : 'legal';
 const money = (value: number) => new Intl.NumberFormat('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value) + ' ₸';
 const parse = (value: string) => value.trim() === '' ? NaN : Number(value.replace(/\s/g, '').replace(',', '.'));
+
+function announce(e: Esf) {
+  if (e.status === 'registered') toast.success(`ЭСФ № ${e.num} зарегистрирован в ИС ЭСФ, рег. № ${e.registrationNumber}`);
+  else if (e.status === 'sent') toast.info(`ЭСФ № ${e.num} принят ИС ЭСФ и обрабатывается — обновите статус позже`);
+  else if (e.status === 'revoked') toast.warning(`ЭСФ № ${e.num} отозван или аннулирован в ИС ЭСФ`);
+  else if (e.status === 'failed') toast.error(`ЭСФ № ${e.num} не принят ИС ЭСФ: ${e.lastError}`);
+}
 
 function Field({ id, label, error, hint, children }: { id: string; label: string; error?: string; hint?: ReactNode; children: ReactNode }) {
   return (
@@ -76,7 +86,15 @@ export default function EsfEditor({ esf, isNew, company, contracts, onSave, onDe
   const totals = esfTotals(e);
   const dirty = JSON.stringify(e) !== JSON.stringify(esf);
   const registered = esf.status === 'registered' || esf.status === 'revoked';
+  const locked = isLocked(esf);
   const hasErrors = Object.keys(errors).length > 0;
+  const [dialog, setDialog] = useState<'send' | 'refresh' | null>(null);
+  const openSend = async () => {
+    setSubmitted(true);
+    if (hasErrors) return;
+    if (dirty && !(await save())) return;
+    setDialog('send');
+  };
 
   const save = async (next: Esf = e) => {
     setSubmitted(true);
@@ -132,15 +150,20 @@ export default function EsfEditor({ esf, isNew, company, contracts, onSave, onDe
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button disabled={saving || (!dirty && !isNew)} onClick={() => void save()}>Сохранить</Button>
+          {!locked && <Button disabled={saving || (!dirty && !isNew)} onClick={() => void save()}>Сохранить</Button>}
+          {!isNew && canSend(esf) && <Button disabled={saving} onClick={() => void openSend()} data-testid="esf-send"><Send className="h-4 w-4" />Отправить в ИС ЭСФ</Button>}
+          {esf.esfId && locked && <Button variant="outline" disabled={saving} onClick={() => setDialog('refresh')} data-testid="esf-refresh"><RefreshCw className="h-4 w-4" />Обновить статус</Button>}
           <Button variant="outline" disabled={saving} onClick={() => void download()} data-testid="esf-download"><Download className="h-4 w-4" />Скачать XML для ИС ЭСФ</Button>
-          {!isNew && !registered && <Button variant="ghost" disabled={saving} onClick={() => { if (window.confirm('Удалить ЭСФ?')) void onDelete(); }}>Удалить</Button>}
+          {!isNew && !registered && !locked && <Button variant="ghost" disabled={saving} onClick={() => { if (window.confirm('Удалить ЭСФ?')) void onDelete(); }}>Удалить</Button>}
         </div>
       </div>
       {dirty && <p role="status" className="text-sm">Есть несохранённые изменения.</p>}
       {shown.company && <Alert variant="destructive"><AlertDescription>{shown.company} <Link className="underline" to="/settings?tab=company">Открыть реквизиты</Link></AlertDescription></Alert>}
       {submitted && hasErrors && <Alert variant="destructive" data-testid="esf-errors"><AlertDescription>Исправьте отмеченные поля — {Object.keys(errors).length}.</AlertDescription></Alert>}
-      {warnings.map(w => <Alert key={w}><AlertTriangle className="h-4 w-4" /><AlertDescription>{w}</AlertDescription></Alert>)}
+      {esf.status === 'failed' && esf.lastError && <Alert variant="destructive" data-testid="esf-last-error"><AlertDescription>ИС ЭСФ не приняла ЭСФ: {esf.lastError}. Исправьте и отправьте снова.</AlertDescription></Alert>}
+      {locked && <Alert><AlertDescription>ЭСФ уже в ИС ЭСФ{esf.remoteStatus ? ` (статус: ${remoteStatusLabel(esf.remoteStatus)})` : ''}, поэтому изменить его здесь нельзя. Исправления делаются исправленным или дополнительным ЭСФ на esf.gov.kz.</AlertDescription></Alert>}
+      {!locked && warnings.map(w => <Alert key={w}><AlertTriangle className="h-4 w-4" /><AlertDescription>{w}</AlertDescription></Alert>)}
+      <fieldset disabled={locked} className="space-y-6 min-w-0">
 
       <Card>
         <CardHeader><CardTitle>A. Общий раздел</CardTitle></CardHeader>
@@ -275,19 +298,36 @@ export default function EsfEditor({ esf, isNew, company, contracts, onSave, onDe
         </CardContent>
       </Card>
 
+      </fieldset>
+
       <Card>
         <CardHeader><CardTitle>Статус в ИС ЭСФ</CardTitle>
-          <CardDescription>Скачайте XML и загрузите его на esf.gov.kz (раздел «Импорт»), подпишите ЭЦП. После регистрации укажите здесь регистрационный номер.</CardDescription></CardHeader>
+          <CardDescription>Отправьте ЭСФ кнопкой «Отправить в ИС ЭСФ» (нужен NCALayer и ключи ЭЦП) или скачайте XML и загрузите его на esf.gov.kz вручную — тогда укажите здесь регистрационный номер.</CardDescription></CardHeader>
         <CardContent className="grid gap-4 md:grid-cols-2">
-          <Field id="esf-status" label="Статус">
-            <Select value={e.status} onValueChange={v => set('status', v as EsfStatus)}>
-              <SelectTrigger id="esf-status"><SelectValue /></SelectTrigger>
-              <SelectContent>{Object.entries(ESF_STATUSES).map(([k, v]) => <SelectItem key={k} value={k}>{v}</SelectItem>)}</SelectContent>
-            </Select>
-          </Field>
-          {text('registrationNumber', 'Регистрационный номер в ИС ЭСФ', 'Присваивается ИС ЭСФ после отправки')}
+          {locked ? (
+            <dl className="md:col-span-2 grid gap-x-6 gap-y-1 text-sm sm:grid-cols-2">
+              <dt className="text-muted-foreground">Статус в ИС ЭСФ</dt><dd data-testid="esf-remote-status">{remoteStatusLabel(esf.remoteStatus) || ESF_STATUSES[esf.status]}</dd>
+              {esf.esfId && <><dt className="text-muted-foreground">Идентификатор в ИС ЭСФ</dt><dd>{esf.esfId}</dd></>}
+              {esf.registrationNumber && <><dt className="text-muted-foreground">Регистрационный номер</dt><dd data-testid="esf-registration">{esf.registrationNumber}</dd></>}
+            </dl>
+          ) : <>
+            <Field id="esf-status" label="Статус">
+              <Select value={e.status} onValueChange={v => set('status', v as EsfStatus)}>
+                <SelectTrigger id="esf-status"><SelectValue /></SelectTrigger>
+                <SelectContent>{[...new Set<EsfStatus>([e.status, 'draft', 'exported', 'registered', 'revoked'])].map(k => <SelectItem key={k} value={k}>{ESF_STATUSES[k]}</SelectItem>)}</SelectContent>
+              </Select>
+            </Field>
+            {text('registrationNumber', 'Регистрационный номер в ИС ЭСФ', 'Если загружали XML вручную')}
+          </>}
         </CardContent>
       </Card>
+      {dialog && <EsfSendDialog open mode={dialog} esfs={[esf]} company={company} onOpenChange={o => { if (!o) setDialog(null); }}
+        onResults={async ([updated]) => {
+          // Saving remounts the editor (and closes the dialog), so the outcome is also shown as a toast.
+          const ok = await onSave(normalizeEsf(updated));
+          if (ok) announce(updated);
+          return ok;
+        }} />}
     </div>
   );
 }

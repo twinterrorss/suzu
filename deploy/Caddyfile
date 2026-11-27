@@ -18,7 +18,7 @@ www.{$APP_HOST} {
         X-Frame-Options DENY
         Referrer-Policy strict-origin-when-cross-origin
         Permissions-Policy "camera=(), microphone=(), geolocation=()"
-        Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self'; connect-src 'self' https://{$API_HOST} wss://{$API_HOST}; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+        Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self'; connect-src 'self' https://{$API_HOST} wss://{$API_HOST} wss://127.0.0.1:13579; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
         -Server
     }
     handle /healthz {
@@ -50,6 +50,10 @@ www.{$APP_HOST} {
     @api path /auth/v1/* /rest/v1/* /storage/v1/* /functions/v1/* /realtime/v1/*
     handle @api {
         reverse_proxy 127.0.0.1:8000
+    }
+    # IS ESF SOAP proxy (scripts/esf-proxy.mjs, deploy/esf-proxy.service).
+    handle /esf/* {
+        reverse_proxy 127.0.0.1:8787
     }
     handle {
         respond "Not found" 404

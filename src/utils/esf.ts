@@ -10,9 +10,11 @@ import { isoDay } from './dates';
 import { isValidBinIin, type CompanyRequisites } from '@/lib/companyRequisites';
 import { isVatRate, vatRateError, VAT_RATE_SHORT, type VatRate } from './vat';
 import type { Contract } from './contracts';
+import { ESF_REMOTE_STATUSES, FAILED_REMOTE, REGISTERED_REMOTE } from './esfApi';
 
 export const ESF_STATUSES = {
-  draft: 'Черновик', exported: 'Выгружен для ИС ЭСФ', registered: 'Зарегистрирован', revoked: 'Отозван',
+  draft: 'Черновик', exported: 'Выгружен для ИС ЭСФ', sent: 'Отправлен, обрабатывается', registered: 'Зарегистрирован',
+  failed: 'Не принят ИС ЭСФ', revoked: 'Отозван',
 } as const;
 export type EsfStatus = keyof typeof ESF_STATUSES;
 
@@ -80,6 +82,10 @@ export interface Esf {
   addInf: string;
   items: EsfItem[];
   updatedAt: string;
+  /** Sending through the IS ESF API: id in IS ESF, its status (InvoiceStatus) and the last error. */
+  esfId?: string;
+  remoteStatus?: string;
+  lastError?: string;
 }
 
 export type EsfCompany = Partial<Pick<CompanyRequisites,
@@ -385,3 +391,26 @@ export const esfLabel = (esf: Pick<Esf, 'num' | 'date' | 'customerName' | 'custo
   `ЭСФ № ${esf.num} от ${isoToDots(esf.date)} — ${esf.customerKind === 'retail' ? 'розничная реализация' : esf.customerName}`;
 
 export const vatLabel = (rate: VatRate) => VAT_RATE_SHORT[rate];
+
+// ---------------------------------------------------------------- sending through the IS ESF API
+
+/** ESF that may be sent: not yet accepted by IS ESF. */
+export const canSend = (esf: Pick<Esf, 'status'>) => esf.status === 'draft' || esf.status === 'exported' || esf.status === 'failed';
+/** Fields are read-only once IS ESF has the invoice. */
+export const isLocked = (esf: Pick<Esf, 'status'>) => esf.status === 'sent' || esf.status === 'registered' || esf.status === 'revoked';
+
+const REVOKED_REMOTE = new Set(['REVOKED', 'CANCELED', 'CANCELED_BY_OGD', 'CANCELED_BY_SNT_DECLINE', 'CANCELED_BY_SNT_REVOKE']);
+
+/** The ESF after an IS ESF answer: id, remote status, registration number or errors. */
+export function applyRemote(esf: Esf, remote: { id: string; status: string; registrationNumber: string; errors: string[] }): Esf {
+  const lastError = remote.errors.join('; ').slice(0, 4000);
+  if (!remote.id) return { ...esf, status: 'failed', remoteStatus: '', lastError: lastError || 'ИС ЭСФ отклонила ЭСФ' };
+  const base = { ...esf, esfId: remote.id, remoteStatus: /^[A-Z_]{0,64}$/.test(remote.status) ? remote.status : '', lastError };
+  if (REGISTERED_REMOTE.has(remote.status)) return { ...base, status: 'registered', registrationNumber: remote.registrationNumber || esf.registrationNumber || remote.id, lastError: '' };
+  if (FAILED_REMOTE.has(remote.status)) return { ...base, status: 'failed', lastError: lastError || ESF_REMOTE_STATUSES[remote.status] || remote.status };
+  if (REVOKED_REMOTE.has(remote.status)) return { ...base, status: 'revoked', registrationNumber: remote.registrationNumber || esf.registrationNumber };
+  return { ...base, status: 'sent' };
+}
+
+export const remoteStatusLabel = (status: string | undefined) => status ? ESF_REMOTE_STATUSES[status] ?? status : '';
+

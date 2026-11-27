@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
-import { Plus, Search } from 'lucide-react';
+import { Plus, RefreshCw, Search } from 'lucide-react';
 import PageContainer from '@/components/layout/PageContainer';
 import EsfEditor from '@/components/esf/EsfEditor';
+import EsfSendDialog from '@/components/esf/EsfSendDialog';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/auth';
 import { useDemoMode } from '@/contexts/demo';
@@ -22,7 +23,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 
 const money = (value: number) => new Intl.NumberFormat('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value) + ' ₸';
 const STATUS_VARIANT: Record<EsfStatus, 'default' | 'secondary' | 'outline' | 'destructive'> = {
-  draft: 'outline', exported: 'secondary', registered: 'default', revoked: 'destructive',
+  draft: 'outline', exported: 'secondary', sent: 'secondary', registered: 'default', failed: 'destructive', revoked: 'destructive',
 };
 
 const EsfPage = () => {
@@ -37,6 +38,7 @@ const EsfPage = () => {
   const [clients, setClients] = useState<EsfClient[] | null>(null);
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState<'all' | EsfStatus>('all');
+  const [refreshing, setRefreshing] = useState(false);
   const company: EsfCompany = profile ?? {};
   const saleId = params.get('sale') ?? '';
 
@@ -88,6 +90,11 @@ const EsfPage = () => {
     && (!needle || [x.num, x.customerName, x.customerBinIin, x.registrationNumber].some(v => v.toLocaleLowerCase('ru').includes(needle))));
   const overdue = list.filter(x => esfWarnings(x, company).some(w => w.includes('календарных дней')));
   const count = (s: EsfStatus) => list.filter(x => x.status === s).length;
+  const pending = list.filter(x => x.status === 'sent' && x.esfId);
+  const saveResults = (updated: Esf[]) => saveList(rows => rows.map(x => {
+    const u = updated.find(y => y.id === x.id);
+    return u ? { ...u, updatedAt: new Date().toISOString() } : x;
+  }));
 
   return (
     <PageContainer>
@@ -96,14 +103,18 @@ const EsfPage = () => {
           <h1 className="text-2xl font-semibold">Электронные счета-фактуры</h1>
           <p className="text-sm text-muted-foreground mt-1">ЭСФ по продажам: заполнение по форме 2026 года, проверка по схеме ИС ЭСФ и выгрузка XML для загрузки на esf.gov.kz.</p>
         </div>
-        <Button disabled={loading || !!failed} onClick={() => navigate('/esf/new')}><Plus className="h-4 w-4" />Новый ЭСФ</Button>
+        <div className="flex flex-wrap gap-2">
+          {pending.length > 0 && <Button variant="outline" onClick={() => setRefreshing(true)} data-testid="esf-refresh-all"><RefreshCw className="h-4 w-4" />Обновить статусы ({pending.length})</Button>}
+          <Button disabled={loading || !!failed} onClick={() => navigate('/esf/new')}><Plus className="h-4 w-4" />Новый ЭСФ</Button>
+        </div>
       </div>
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4 mb-6">
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5 mb-6">
         {[
           ['Черновики', String(count('draft'))],
-          ['Выгружены, ждут регистрации', String(count('exported'))],
+          ['Выгружены или отправлены', String(count('exported') + count('sent'))],
           ['Зарегистрированы', String(count('registered'))],
           [`Черновики старше ${ESF_DEADLINE_DAYS} дней`, String(overdue.length)],
+          ['Не приняты ИС ЭСФ', String(count('failed'))],
         ].map(([label, value]) => (
           <Card key={label}>
             <CardHeader className="pb-2"><CardTitle className="text-sm font-medium text-muted-foreground">{label}</CardTitle></CardHeader>
@@ -143,6 +154,7 @@ const EsfPage = () => {
           </table>
         </div>
       )}
+      {refreshing && <EsfSendDialog open mode="refresh" esfs={pending} company={company} onOpenChange={o => { if (!o) setRefreshing(false); }} onResults={saveResults} />}
     </PageContainer>
   );
 };

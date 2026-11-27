@@ -379,6 +379,67 @@ const B = '00000000-0000-4000-8000-000000000002';
     await esfFromSale();
     await page.getByText('По этой продаже уже есть', {exact:false}).waitFor();
     console.log('PASS ESF: from a linked sale, company check, decimal lines, XML import file, registration number, one ESF per sale');
+    // Sending to IS ESF: NCALayer and the proxy are replaced by test doubles at the network level.
+    const ncaCalls = [];
+    await page.routeWebSocket('wss://127.0.0.1:13579', ws => {
+      ws.onMessage(raw => {
+        const {method, args} = JSON.parse(String(raw)); ncaCalls.push([method, args]);
+        const result = {browseKeyStore: args[1] === 'P12' ? '/home/test/key.p12' : '', getKeys: (args[3] === 'AUTH' ? 'ГОСТ|ИВАНОВ ИВАН|1|auth-alias' : 'ГОСТ|ИВАНОВ ИВАН|2|sign-alias'),
+          getSubjectDN: 'CN=ИВАНОВ ИВАН,SERIALNUMBER=IIN123456789011,OU=BIN971240001315', signXml: '<signed><X509Certificate>Q0VSVA==</X509Certificate></signed>', signPlainData: 'UkFXLVNJRw=='}[method];
+        ws.send(JSON.stringify({code: '200', errorCode: 'NONE', result}));
+      });
+    });
+    const esfRequests = [];
+    await page.route(projectUrl + '/esf/**', async route => {
+      const body = route.request().postData() ?? '';
+      const op = /<esf:([A-Za-z]+)>/.exec(body)?.[1];
+      esfRequests.push([new URL(route.request().url()).pathname, op, route.request().headers().authorization ?? '', body]);
+      const soap = inner => `<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/"><soap:Body>${inner}</soap:Body></soap:Envelope>`;
+      const replies = {
+        createAuthTicketRequest: soap('<ns2:r xmlns:ns2="esf"><authTicketXml>&lt;authSign&gt;&lt;iin&gt;123456789011&lt;/iin&gt;&lt;/authSign&gt;</authTicketXml></ns2:r>'),
+        createSessionSignedRequest: soap('<ns2:r xmlns:ns2="esf"><sessionId>S-1</sessionId></ns2:r>'),
+        syncInvoiceRequest: soap('<ns2:r xmlns:ns2="esf"><acceptedSet><standardResponse><id>777</id><num>2</num><date>x</date></standardResponse></acceptedSet><declinedSet/></ns2:r>'),
+        queryInvoiceSummaryByIdRequest: soap('<ns2:r xmlns:ns2="esf"><invoiceSummaryList><invoiceSummary><invoiceId>777</invoiceId><invoiceStatus>CREATED</invoiceStatus><registrationNumber>ESF-TEST-2</registrationNumber></invoiceSummary></invoiceSummaryList></ns2:r>'),
+        closeSessionRequest: soap('<ns2:r xmlns:ns2="esf"><status>CLOSED</status></ns2:r>'),
+      };
+      await route.fulfill({status: 200, contentType: 'text/xml', body: replies[op] ?? soap('<x/>')});
+    });
+    await open('/esf/new');
+    await page.getByRole('heading', {name:'Новый ЭСФ', exact:true}).waitFor();
+    assert.equal(await page.getByTestId('esf-send').count(), 0, 'a new ESF is saved before sending');
+    await page.getByLabel('Наименование получателя (17)', {exact:true}).fill('ТОО «Покупатель 2»');
+    await page.getByLabel('ИИН/БИН (16)', {exact:true}).fill('900101300017');
+    await page.getByLabel('Наименование, строка 1', {exact:true}).fill('Консультации');
+    await page.getByLabel('Цена без НДС, строка 1', {exact:true}).fill('5000');
+    await page.getByRole('button', {name:'Сохранить', exact:true}).click();
+    await page.waitForURL(/\/esf\/[0-9a-f-]{36}$/);
+    await page.getByTestId('esf-send').click();
+    const sendDialog = page.getByRole('dialog');
+    await sendDialog.getByLabel('Сервер ИС ЭСФ', {exact:true}).click(); await page.getByRole('option', {name:/Тестовый сервер/}).click();
+    await sendDialog.getByRole('button', {name:'Подключить', exact:true}).click();
+    await sendDialog.getByTestId('esf-ncalayer').getByText('подключён', {exact:true}).waitFor();
+    await sendDialog.getByRole('button', {name:'Выбрать', exact:true}).first().click();
+    await sendDialog.getByTestId('esf-key-AUTH').getByText('ИВАНОВ ИВАН', {exact:true}).waitFor();
+    await sendDialog.getByRole('button', {name:'Выбрать', exact:true}).click();
+    await sendDialog.getByTestId('esf-key-SIGN').getByText('ИВАНОВ ИВАН', {exact:true}).waitFor();
+    await sendDialog.getByRole('button', {name:'Подписать и отправить', exact:true}).click();
+    await page.getByText('ЭСФ № 2 зарегистрирован в ИС ЭСФ, рег. № ESF-TEST-2').waitFor();
+    const sent = (await records('esf')).find(e => e.num === '2');
+    assert.deepEqual([sent.status, sent.esfId, sent.remoteStatus, sent.registrationNumber], ['registered', '777', 'CREATED', 'ESF-TEST-2']);
+    assert.deepEqual(esfRequests.map(r => r.slice(0, 2)), [['/esf/test/AuthService', 'createAuthTicketRequest'], ['/esf/test/SessionService', 'createSessionSignedRequest'],
+      ['/esf/test/UploadInvoiceService', 'syncInvoiceRequest'], ['/esf/test/InvoiceService', 'queryInvoiceSummaryByIdRequest'], ['/esf/test/SessionService', 'closeSessionRequest']]);
+    assert.ok(esfRequests.every(r => r[2].startsWith('Bearer ')), 'the proxy gets the app access token');
+    assert.match(esfRequests[0][3], /<iin>123456789011<\/iin>/);
+    assert.match(esfRequests[1][3], /<tin>971240001315<\/tin><signedAuthTicket>&lt;signed&gt;/);
+    assert.match(esfRequests[2][3], /<invoiceBody>&lt;v2:invoice [^<]*&lt;num&gt;2&lt;\/num&gt;[\s\S]*<signature>UkFXLVNJRw==<\/signature><signatureType>COMPANY<\/signatureType><version>InvoiceV2<\/version>[\s\S]*<x509Certificate>Q0VSVA==<\/x509Certificate>/);
+    assert.deepEqual(ncaCalls.map(c => c[0]), ['browseKeyStore', 'getKeys', 'browseKeyStore', 'getKeys', 'getSubjectDN', 'signXml', 'signPlainData', 'signXml']);
+    assert.deepEqual(ncaCalls[6][1].slice(0, 3), ['PKCS12', '/home/test/key.p12', 'sign-alias']);
+    // A registered ESF is read-only; its status can be refreshed.
+    await page.getByTestId('esf-registration').getByText('ESF-TEST-2', {exact:true}).waitFor();
+    assert.equal(await page.getByRole('button', {name:'Сохранить', exact:true}).count(), 0);
+    assert.equal(await page.getByLabel('Наименование, строка 1', {exact:true}).isDisabled(), true);
+    await page.getByTestId('esf-refresh').waitFor();
+    console.log('PASS ESF sending: NCALayer keys, RAW signature, session through the proxy, registration number, read-only after');
 
     await open('/employees'); await page.getByRole('button', {name:'Добавить сотрудника', exact:true}).click();
     await dialog.getByLabel('ФИО', {exact:true}).fill('Тестовый Сотрудник');

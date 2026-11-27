@@ -1,6 +1,8 @@
 -- Electronic invoices ЭСФ (stage 6.1): a user collection like contracts, so it is covered by
 -- backups, RLS, the audit trail and revision conflicts. Mirror of src/utils/esf.ts. The collection
 -- validator below is the 20261127000003 version with the 'esf' and 'esf_items' schemas and checks added.
+-- Sending through the IS ESF API (stage 6.2) adds the statuses sent/failed and optional esfId,
+-- remoteStatus and lastError.
 ALTER TABLE public.user_collections DROP CONSTRAINT user_collections_name_check;
 ALTER TABLE public.user_collections ADD CONSTRAINT user_collections_name_check CHECK (
   name IN ('sales','transactions','expenses','employees','inventory','payroll','tax_calculations','powers_of_attorney','declarations','contracts','esf'));
@@ -36,7 +38,7 @@ BEGIN
     WHEN 'tax_calculations' THEN '{"calculation_period":"text","created_at":"text","updated_at":"text","year":"integer","grossSalary":"nonnegative","pensionContribution":"nonnegative","incomeTax":"nonnegative","socialTax":"nonnegative","socialContributions":"nonnegative","osmsContribution":"nonnegative","employerOsms":"nonnegative","employerPension":"nonnegative","totalDeductions":"nonnegative","netSalary":"nonnegative","taxableIncome":"nonnegative"}'::jsonb
     WHEN 'powers_of_attorney' THEN '{"number":"text","recipient":"text","goods":"text","date":"date","expiryDate":"date","recipientType":["individual","organization"]}'::jsonb
     WHEN 'contracts' THEN '{"number":"text","date":"date","direction":["sale","purchase"],"type":["supply","services","works","lease","other"],"status":["draft","active","completed","terminated"],"counterparty":"text","counterpartyKind":["legal","ip","individual"],"counterpartyBinIin":"string","counterpartyAddress":"string","counterpartySignerPosition":"string","counterpartySigner":"string","counterpartyRepresentative":"string","counterpartyBasis":"string","counterpartyBank":"string","counterpartyBik":"string","counterpartyIban":"string","companySignerPosition":"string","companySigner":"string","companyRepresentative":"string","companyBasis":"string","language":["ru","kk","both"],"counterpartyNameKk":"string","counterpartyPositionKk":"string","counterpartyBasisKk":"string","companyPositionKk":"string","companyBasisKk":"string","subjectKk":"string","notesKk":"string","subject":"text","amount":"nonnegative","vatRate":["16","10","5","0","none"],"vatAmount":"nonnegative","startDate":"date","endDate":"string","paymentDays":"integer","prepaymentPercent":"integer","city":"string","notes":"string","updatedAt":"text"}'::jsonb
-    WHEN 'esf' THEN '{"num":"text","date":"date","turnoverDate":"date","status":["draft","exported","registered","revoked"],"registrationNumber":"string","saleId":"string","contractId":"string","customerKind":["legal","ip","individual","retail","nonresident"],"customerName":"string","customerBinIin":"string","customerAddress":"string","customerCountry":"string","contractNumber":"string","contractDate":"string","paymentForm":["NON_CASH","CASH"],"deliveryDocNumber":"string","deliveryDocDate":"string","destination":"string","addInf":"string","items":"array","updatedAt":"text"}'::jsonb
+    WHEN 'esf' THEN '{"num":"text","date":"date","turnoverDate":"date","status":["draft","exported","sent","registered","failed","revoked"],"registrationNumber":"string","saleId":"string","contractId":"string","customerKind":["legal","ip","individual","retail","nonresident"],"customerName":"string","customerBinIin":"string","customerAddress":"string","customerCountry":"string","contractNumber":"string","contractDate":"string","paymentForm":["NON_CASH","CASH"],"deliveryDocNumber":"string","deliveryDocDate":"string","destination":"string","addInf":"string","items":"array","updatedAt":"text"}'::jsonb
     WHEN 'esf_items' THEN '{"origin":["1","2","3","4","5","6"],"description":"text","unit":"string","quantity":"positive","unitPrice":"nonnegative","vatRate":["16","10","5","0","none"]}'::jsonb
     WHEN 'declarations' THEN '{"form":["910.00","300.00","200.00","100.00"],"year":"integer","period":"integer","kind":["initial","regular","additional","notice","liquidation"],"status":["draft","submitted"],"updatedAt":"text","data":"object"}'::jsonb
     ELSE NULL
@@ -177,6 +179,13 @@ BEGIN
       END IF;
       IF item->>'status' = 'registered' AND btrim(item->>'registrationNumber') = '' THEN
         RAISE EXCEPTION 'ЭСФ № %: нет регистрационного номера', item->>'num' USING ERRCODE = '23514';
+      END IF;
+      -- Optional fields of sending through the IS ESF API (stage 6.2).
+      IF (item ? 'esfId' AND (jsonb_typeof(item->'esfId') IS DISTINCT FROM 'string' OR item->>'esfId' !~ '^[0-9]{0,20}$'))
+         OR (item ? 'remoteStatus' AND (jsonb_typeof(item->'remoteStatus') IS DISTINCT FROM 'string' OR item->>'remoteStatus' !~ '^[A-Z_]{0,64}$'))
+         OR (item ? 'lastError' AND (jsonb_typeof(item->'lastError') IS DISTINCT FROM 'string' OR length(item->>'lastError') > 4000))
+         OR (item->>'status' = 'sent' AND coalesce(item->>'esfId','') = '') THEN
+        RAISE EXCEPTION 'ЭСФ № %: некорректные сведения об отправке', item->>'num' USING ERRCODE = '23514';
       END IF;
       IF jsonb_array_length(item->'items') NOT BETWEEN 1 AND 200 THEN
         RAISE EXCEPTION 'ЭСФ № %: от 1 до 200 строк', item->>'num' USING ERRCODE = '23514';
