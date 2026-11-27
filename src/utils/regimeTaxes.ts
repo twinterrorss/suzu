@@ -109,6 +109,13 @@ export const formatMoney = (value: number) => fmt.format(value) + ' ₸';
 const bp = (percent: number) => BigInt(Math.round(percent * 100));
 const applyRate = (base: bigint, basisPoints: bigint) => roundedRatio(base * basisPoints, 10000n);
 
+/** Form 910.00 by the 15th and payment by the 25th of the second month after the half-year. */
+export function simplifiedDeadlines(year: number, half: 1 | 2): [string, string][] {
+  return half === 1
+    ? [['Сдать декларацию', taxDeadline(year, 8, 15)], ['Уплатить налог', taxDeadline(year, 8, 25)]]
+    : [['Сдать декларацию', taxDeadline(year + 1, 2, 15)], ['Уплатить налог', taxDeadline(year + 1, 2, 25)]];
+}
+
 export function calculateRegimeTax(input: RegimeTaxInput): RegimeTaxResult {
   const { regime, entityType, period } = input;
   if (!entityType) throw new Error('Укажите организационно-правовую форму в настройках компании');
@@ -140,9 +147,7 @@ export function calculateRegimeTax(input: RegimeTaxInput): RegimeTaxResult {
       taxName: isIp ? 'ИПН' : 'КПН', base: money(income), tax: money(tax), rateLabel: `${rate}%`,
       rows: [...rows, ['Ставка', `${rate}%`], [isIp ? 'ИПН' : 'КПН', formatMoney(money(tax))]],
       form: '910.00',
-      deadlines: half === 1
-        ? [['Сдать декларацию', taxDeadline(year, 8, 15)], ['Уплатить налог', taxDeadline(year, 8, 25)]]
-        : [['Сдать декларацию', taxDeadline(year + 1, 2, 15)], ['Уплатить налог', taxDeadline(year + 1, 2, 25)]],
+      deadlines: simplifiedDeadlines(year, half === 1 ? 1 : 2),
       warnings,
     };
   }

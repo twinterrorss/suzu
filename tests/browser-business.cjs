@@ -211,6 +211,36 @@ const B = '00000000-0000-4000-8000-000000000002';
     await page.getByText('до 15.02.2027').first().waitFor();
     console.log('PASS VAT: non-payer locked to «without VAT», payer sale/expense/invoice VAT through SQL, quarterly VAT card');
 
+    // Declaration 300.00 for the VAT payer from the same sales.
+    await db.query("UPDATE public.profiles SET bin_iin='971240001315', organization_name='ТОО «Тест»' WHERE id=$1", [A]);
+    await open('/declarations');
+    await page.getByText('Деклараций пока нет.').waitFor();
+    await page.getByRole('button', {name:'Новая декларация', exact:true}).click();
+    assert.match(await dialog.getByLabel('Форма', {exact:true}).innerText(), /300\.00/, 'a VAT payer starts from 300.00');
+    await dialog.getByLabel('Год', {exact:true}).click(); await page.getByRole('option', {name:'2026', exact:true}).click();
+    await dialog.getByLabel('Квартал', {exact:true}).click(); await page.getByRole('option', {name:'IV квартал', exact:true}).click();
+    await dialog.getByRole('button', {name:'Создать', exact:true}).click();
+    await page.getByRole('heading', {name:'Форма 300.00 — IV квартал 2026', exact:true}).waitFor();
+    const cellText = async id => (await page.getByTestId(id).innerText()).replace(/\s/g, ' ');
+    assert.equal(await cellText('line-300.00.001-0'), '10 000');
+    assert.equal(await cellText('line-300.00.001-1'), '1 600');
+    assert.equal(await cellText('line-300.00.005-0'), '23 457'); // sale without VAT, rounded to tenge
+    await page.getByTestId('declaration-errors').getByText(/органа государственных доходов/).waitFor();
+    await page.getByLabel('Код органа госдоходов', {exact:true}).fill('6205');
+    await page.getByLabel('ФИО руководителя', {exact:true}).fill('Петров П.');
+    await page.getByLabel('НДС в зачёт по счетам-фактурам (300.00.013 I B), ₸', {exact:true}).fill('600');
+    // Proportional method: 600 × 29,89% = 179; payable 1 600 − 179.
+    assert.equal(await cellText('line-300.00.007-1'), '29,89%');
+    assert.equal(await cellText('line-300.00.030 I-1'), '1 421');
+    assert.equal(await page.getByTestId('declaration-errors').count(), 0);
+    await page.getByRole('button', {name:'Сохранить', exact:true}).click();
+    await page.getByRole('status').filter({hasText:'Есть несохранённые изменения'}).waitFor({state:'hidden'});
+    await page.getByRole('button', {name:'Отметить как сданную', exact:true}).click();
+    await page.getByRole('button', {name:'Вернуть в черновик', exact:true}).waitFor();
+    const [vatReturn] = await records('declarations');
+    assert.deepEqual([vatReturn.form, vatReturn.period, vatReturn.status, vatReturn.data.inputVat, vatReturn.data.ogdLocation], ['300.00', 4, 'submitted', 600, '6205']);
+    console.log('PASS declaration 300.00: turnover by rate, exempt sales, proportional offset, save, submitted');
+
     await open('/employees'); await page.getByRole('button', {name:'Добавить сотрудника', exact:true}).click();
     await dialog.getByLabel('ФИО', {exact:true}).fill('Тестовый Сотрудник');
     await dialog.getByLabel('Должность', {exact:true}).fill('Бухгалтер');
@@ -252,6 +282,43 @@ const B = '00000000-0000-4000-8000-000000000002';
     const [saved] = await records('tax_calculations');
     assert.equal(saved.calculation_period, '2027-01-01'); assert.equal(saved.year, 2027); assert.equal(saved.employerPension, 15750);
     console.log('PASS payroll and salary calculator for 2027 with draft-indicator warning');
+
+    // Form 910.00 for an entrepreneur on the simplified regime, from the sales already entered.
+    await db.query("UPDATE public.profiles SET entity_type='ip', tax_regime='simplified', vat_payer=false, vat_registration_date=NULL, bin_iin='900101300017', organization_name='Иванов Иван', director_name='Иванов И.', oked='62010' WHERE id=$1", [A]);
+    await open('/declarations');
+    await page.getByRole('button', {name:'Новая декларация', exact:true}).click();
+    assert.match(await dialog.getByLabel('Форма', {exact:true}).innerText(), /910\.00/, 'the simplified regime starts from 910.00');
+    await dialog.getByLabel('Полугодие', {exact:true}).click(); await page.getByRole('option', {name:'II полугодие', exact:true}).click();
+    await dialog.getByRole('button', {name:'Создать', exact:true}).click();
+    await page.getByRole('heading', {name:'Форма 910.00 — II полугодие 2026', exact:true}).waitFor();
+    const lineValue = async code => (await page.getByTestId('line-' + code).innerText()).replace(/\s/g, ' ');
+    // Sales of the half-year net of VAT: 23 456,78 + (11 600 − 1 600) = 33 456,78 → 33 457; 4% → 1 338.
+    assert.equal(await lineValue('910.00.001'), '33 457');
+    assert.equal(await lineValue('910.00.004'), '1 338');
+    assert.equal(await lineValue('910.00.010'), '35 700'); // ВОСМС 5 950 × 6
+    await page.getByTestId('declaration-errors').getByText(/код УГД/).waitFor();
+    assert.equal(await page.getByRole('button', {name:'Отметить как сданную', exact:true}).isDisabled(), true);
+    await page.getByLabel('B. Код УГД', {exact:true}).fill('6205');
+    await page.getByLabel('C. Город (село, посёлок)', {exact:true}).fill('Алматы');
+    await page.getByLabel('D. Улица', {exact:true}).fill('Абая');
+    await page.getByLabel('E. Дом', {exact:true}).fill('1');
+    await page.getByLabel('Код ОГД по месту нахождения', {exact:true}).fill('6205');
+    await page.getByLabel('G. Ставка, %', {exact:true}).fill('3');
+    assert.equal(await lineValue('910.00.004'), '1 004'); // 33 457 × 3% = 1 003,71
+    assert.equal(await page.getByTestId('declaration-errors').count(), 0);
+    await page.getByRole('button', {name:'Сохранить', exact:true}).click();
+    await page.getByRole('status').filter({hasText:'Есть несохранённые изменения'}).waitFor({state:'hidden'});
+    await page.reload(); await page.getByRole('heading', {name:'Форма 910.00 — II полугодие 2026', exact:true}).waitFor();
+    assert.equal(await page.getByLabel('B. Код УГД', {exact:true}).inputValue(), '6205');
+    await page.getByRole('button', {name:'Отметить как сданную', exact:true}).click();
+    await page.getByRole('button', {name:'Вернуть в черновик', exact:true}).waitFor();
+    assert.equal(await page.getByLabel('B. Код УГД', {exact:true}).isDisabled(), true, 'a submitted declaration is read-only');
+    const [stored] = await records('declarations');
+    assert.deepEqual([stored.form, stored.year, stored.period, stored.status, stored.data.places[0].rate, stored.data.places[0].income], ['910.00', 2026, 2, 'submitted', 3, null]);
+    await page.getByRole('link', {name:'← Все декларации', exact:true}).click();
+    await page.getByRole('cell', {name:'Сдана', exact:true}).first().waitFor();
+    assert.equal(await page.getByRole('cell', {name:'Сдана', exact:true}).count(), 2);
+    console.log('PASS declaration 910.00: ledger income, 4%/3% tax, IP social payments, validation, save, reload, submitted lock');
 
     await open('/employees'); await page.getByRole('button', {name:'Удалить: Тестовый Сотрудник',exact:true}).click();
     failCollection = 'employees';

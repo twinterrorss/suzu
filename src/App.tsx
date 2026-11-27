@@ -32,6 +32,7 @@ const NotFound = lazy(() => import("./pages/NotFound"));
 import LandingPage from "./pages/LandingPage";
 const LogoGenPage = lazy(() => import("./pages/LogoGenPage"));
 const KazakhstanTax = lazy(() => import("./pages/KazakhstanTax"));
+const Declarations = lazy(() => import("./pages/Declarations"));
 const ChartOfAccounts = lazy(() => import("./pages/ChartOfAccounts"));
 const EmailVerification = lazy(() => import("./pages/EmailVerification"));
 import { GoogleAnalytics } from "./components/analytics/GoogleAnalytics";
@@ -68,6 +69,8 @@ function App() {
                 <Route path="/payroll" element={<ProtectedRoute><Payroll /></ProtectedRoute>} />
                 <Route path="/taxes" element={<ProtectedRoute><Taxes /></ProtectedRoute>} />
                 <Route path="/kazakhstan-tax" element={<ProtectedRoute><KazakhstanTax /></ProtectedRoute>} />
+                <Route path="/declarations" element={<ProtectedRoute><Declarations /></ProtectedRoute>} />
+                <Route path="/declarations/:id" element={<ProtectedRoute><Declarations /></ProtectedRoute>} />
                 <Route path="/chart-of-accounts" element={<ProtectedRoute><ChartOfAccounts /></ProtectedRoute>} />
                 <Route path="/settings" element={<ProtectedRoute><Settings /></ProtectedRoute>} />
                 <Route path="/categories" element={<ProtectedRoute><Categories /></ProtectedRoute>} />

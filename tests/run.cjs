@@ -8,4 +8,5 @@ require('./data-security.cjs');
 require('./company.cjs');
 require('./regime-taxes.cjs');
 require('./vat.cjs');
+require('./declarations.cjs');
 require('./ops.cjs');

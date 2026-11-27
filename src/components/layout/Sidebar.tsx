@@ -37,6 +37,7 @@ const menuItems = [
   { name: 'Зарплата', href: '/payroll', icon: DollarSign },
   { name: 'Налоги', href: '/taxes', icon: Calculator },
   { name: 'Налоги КЗ', href: '/kazakhstan-tax', icon: TrendingUp },
+  { name: 'Декларации', href: '/declarations', icon: FileCheck },
   { name: 'План счетов', href: '/chart-of-accounts', icon: BookOpen },
   { name: 'Категории', href: '/categories', icon: Tag },
   { name: 'ТМЗ', href: '/tmz', icon: Package },
