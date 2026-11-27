@@ -105,6 +105,17 @@
     @apply border-border;
   }
 
+  /* The app is light unless .dark is set: without this, browsers draw dark native scrollbars
+     and form controls when the operating system uses a dark theme. */
+  :root {
+    color-scheme: light;
+    scrollbar-color: hsl(215 16% 80%) hsl(210 20% 98%);
+  }
+  .dark {
+    color-scheme: dark;
+    scrollbar-color: hsl(215 14% 34%) hsl(222 47% 11%);
+  }
+
   body {
     @apply bg-background text-foreground font-inter;
     -webkit-font-smoothing: antialiased;
