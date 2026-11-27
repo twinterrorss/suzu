@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { supabase } from "@/integrations/supabase/client";
+import { nativeSelectClass } from '@/components/ui/native-controls';
 
 type Client = {
   id?: string;
@@ -127,7 +128,7 @@ const ClientDialog: React.FC<Props> = ({ open, onClose, onSaved, initial }) => {
             <select
               id="type"
               name="type"
-              className="border rounded px-3 py-2 w-full"
+              className={nativeSelectClass}
               value={client.type}
               onChange={handleChange}
               required
