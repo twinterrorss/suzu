@@ -17,6 +17,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/contexts/auth";
 import { Select, SelectTrigger, SelectContent, SelectItem, SelectValue } from "@/components/ui/select";
+import VatRateSelect from "@/components/tax/VatRateSelect";
+import { defaultVatRate, vatFromGross, vatRateError, type VatRate } from "@/utils/vat";
 
 interface Props {
   open: boolean;
@@ -36,7 +38,9 @@ const CreateInvoiceDialog: React.FC<Props> = ({ open, onOpenChange }) => {
 
   const queryClient = useQueryClient();
   const { isDemo } = useDemoMode();
-  const { session } = useAuth();
+  const { session, profile } = useAuth();
+  const vatPayer = Boolean(profile?.vat_payer);
+  const [vatRate, setVatRate] = useState<VatRate>(defaultVatRate(vatPayer));
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -45,6 +49,10 @@ const CreateInvoiceDialog: React.FC<Props> = ({ open, onOpenChange }) => {
     if (!session?.user) { toast.error('Войдите в аккаунт'); return; }
     if (!clientName.trim() || !Number.isFinite(Number(amount)) || Number(amount) <= 0) { toast.error('Укажите клиента и положительную сумму'); return; }
     if (dueDate && dueDate < (date || new Date().toISOString().slice(0,10))) { toast.error('Срок оплаты не может быть раньше даты счёта'); return; }
+    const invoiceDate = date || new Date().toISOString().slice(0, 10);
+    const effectiveRate: VatRate = vatPayer ? vatRate : 'none';
+    const rateError = vatRateError(effectiveRate, Number(invoiceDate.slice(0, 4)));
+    if (rateError) { toast.error(rateError); return; }
     setLoading(true);
 
     try {
@@ -53,9 +61,11 @@ const CreateInvoiceDialog: React.FC<Props> = ({ open, onOpenChange }) => {
       client: clientName,
       amount: Number(amount),
       number: number || `СЧ-${new Date().getTime()}`,
-      date: date || new Date().toISOString().slice(0, 10),
+      date: invoiceDate,
       due_date: dueDate || null,
       status: status,
+      vat_rate: effectiveRate,
+      vat_amount: vatFromGross(Number(amount), effectiveRate),
     });
     if (error) throw error;
     setClientName("");
@@ -64,6 +74,7 @@ const CreateInvoiceDialog: React.FC<Props> = ({ open, onOpenChange }) => {
     setDate("");
     setDueDate("");
     setStatus(STATUS_OPTIONS[0]);
+    setVatRate(defaultVatRate(vatPayer));
     if (onOpenChange) {
       onOpenChange(false);
     }
@@ -108,6 +119,14 @@ const CreateInvoiceDialog: React.FC<Props> = ({ open, onOpenChange }) => {
               onChange={(e) => setAmount(e.target.value)}
             />
           </div>
+          <VatRateSelect
+            id="invoiceVatRate"
+            value={vatPayer ? vatRate : 'none'}
+            onChange={setVatRate}
+            amount={Number(amount) || undefined}
+            restrictToPayer
+            vatPayer={vatPayer}
+          />
           <div className="space-y-2">
             <Label htmlFor="date">Дата</Label>
             <Input

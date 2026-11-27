@@ -20,6 +20,8 @@ import {
 } from "@/components/ui/select";
 import { Sale } from "@/hooks/useSalesLogic";
 import ClientSelector from "@/components/clients/ClientSelector";
+import VatRateSelect from "@/components/tax/VatRateSelect";
+import { useAuth } from "@/contexts/auth";
 
 const STATUS_OPTIONS: Sale["status"][] = ["оплачено", "ожидание"];
 const PAYMENT_METHODS: Sale["paymentMethod"][] = ["Банк", "Наличные"];
@@ -41,6 +43,7 @@ const SaleDialog: React.FC<SaleDialogProps> = ({
   onSave,
   isEdit,
 }) => {
+  const { profile } = useAuth();
   // Helper: get string value for input (always string to fix TS error)
   const amountValue =
     typeof saleDraft.amount === "number" && !isNaN(saleDraft.amount)
@@ -102,6 +105,15 @@ const SaleDialog: React.FC<SaleDialogProps> = ({
               step="any"
             />
           </div>
+          <VatRateSelect
+            id="saleVatRate"
+            label="НДС *"
+            value={saleDraft.vatRate}
+            onChange={(vatRate) => setSaleDraft({ ...saleDraft, vatRate })}
+            amount={saleDraft.amount}
+            restrictToPayer
+            vatPayer={Boolean(profile?.vat_payer)}
+          />
           <div className="space-y-2">
             <Label htmlFor="date">Дата *</Label>
             <Input

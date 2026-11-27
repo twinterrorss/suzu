@@ -10,7 +10,7 @@ const month = (index, year=2026) => ({kind:'month',year,index});
 test('simplified declaration: 4% by default, maslikhat range 2-6%, tiyn rounding, 600 000 MRP limit',()=>{
   const ip = calc({regime:'simplified',entityType:'ip',period:H1,income:10_000_000});
   assert.equal(ip.tax,400_000); assert.equal(ip.taxName,'ИПН'); assert.equal(ip.form,'910.00');
-  assert.deepEqual(ip.deadlines,[['Сдать декларацию','15.08.2026'],['Уплатить налог','25.08.2026']]);
+  assert.deepEqual(ip.deadlines,[['Сдать декларацию','17.08.2026'],['Уплатить налог','25.08.2026']]); // 15.08.2026 is a Saturday
   assert.deepEqual(ip.warnings,[]);
   const llp = calc({regime:'simplified',entityType:'too',period:H2,income:10_000_000,rate:3});
   assert.equal(llp.tax,300_000); assert.equal(llp.taxName,'КПН');
@@ -43,7 +43,7 @@ test('general regime: CIT 20% for legal entities, progressive IIT 10/15% at 230 
 test('mobile-app regime: 0% IIT, 4% social payments, monthly and yearly limits, payment by the 25th',()=>{
   const march = calc({regime:'mobile_app',entityType:'ip',period:month(3),income:1_000_000});
   assert.equal(march.tax,40_000); assert.equal(march.taxName,'Социальные платежи'); assert.equal(march.form,null);
-  assert.deepEqual(march.deadlines,[['Уплатить через приложение','25.04.2026']]);
+  assert.deepEqual(march.deadlines,[['Уплатить через приложение','27.04.2026']]);
   assert.deepEqual(march.warnings,[]);
   assert.deepEqual(calc({regime:'mobile_app',entityType:'ip',period:month(12),income:1}).deadlines[0][1],'25.01.2027');
   assert.match(calc({regime:'mobile_app',entityType:'ip',period:month(1),income:1_297_500.01}).warnings[0],/300 МРП/);
@@ -96,7 +96,7 @@ test('2027: MRP 4 693 for limits and thresholds, deadlines in the next year, dra
   const ipGeneral=calc({regime:'general',entityType:'ip',period:{kind:'year',year:2027},income:1_079_390_000});
   assert.equal(ipGeneral.tax,107_939_000); assert.equal(ipGeneral.rateLabel,'10%');
   assert.deepEqual(calc({regime:'mobile_app',entityType:'ip',period:month(12,2027),income:1}).deadlines[0][1],'25.01.2028');
-  assert.deepEqual(calc({regime:'mobile_app',entityType:'ip',period:month(3,2027),income:1}).deadlines[0][1],'25.04.2027');
+  assert.deepEqual(calc({regime:'mobile_app',entityType:'ip',period:month(3,2027),income:1}).deadlines[0][1],'26.04.2027') // 25.04.2027 is a Sunday;
   assert.equal(T.periodLabel(H2_27),'II полугодие 2027');
   assert.deepEqual(T.periodBounds(month(2,2028-1)),{from:'2027-02-01',to:'2027-02-28'});
   assert.equal(T.yearToDateBefore([{date:'2026-12-31',amount:5},{date:'2027-03-01',amount:7}],H2_27),7);

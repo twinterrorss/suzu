@@ -4,8 +4,10 @@ import { useCollection } from '@/hooks/useCollection';
 import { useState, useMemo } from 'react';
 import { toast } from 'sonner';
 import { parse } from 'date-fns';
+import { useAuth } from '@/contexts/auth';
+import { defaultVatRate, isVatRate, vatRateError, withVat, type VatFields } from '@/utils/vat';
 
-export interface Sale {
+export interface Sale extends VatFields {
   id: string;
   invoiceNumber: string;
   client: string;
@@ -31,6 +33,7 @@ const mockSales: Sale[] = [
 
 export function useSalesLogic() {
   const [allSales, setAllSales, query] = useCollection<Sale>('sales', mockSales);
+  const { profile } = useAuth();
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingSale, setEditingSale] = useState<Sale | null>(null);
   const [viewingSale, setViewingSale] = useState<Sale | null>(null);
@@ -69,6 +72,7 @@ export function useSalesLogic() {
       date: new Date().toLocaleDateString('ru-RU'),
       status: defaultStatus,
       paymentMethod: defaultPaymentMethod,
+      vatRate: defaultVatRate(profile?.vat_payer),
     });
     setDialogOpen(true);
   };
@@ -84,19 +88,24 @@ export function useSalesLogic() {
       toast.error('Пожалуйста, заполните все обязательные поля');
       return;
     }
+    if (!isVatRate(saleDraft.vatRate)) { toast.error('Выберите ставку НДС'); return; }
+    const vatRate = saleDraft.vatRate;
+    const saleYear = parseRuDate(saleDraft.date ?? '').getFullYear();
+    const rateError = vatRateError(vatRate, saleYear);
+    if (rateError) { toast.error(rateError); return; }
 
     if (isEditing && editingSale) {
       if (!(await setAllSales(sales =>
-        sales.map(sale => sale.id === editingSale.id ? {
+        sales.map(sale => sale.id === editingSale.id ? withVat({
           ...editingSale,
           ...saleDraft,
           amount: Number(saleDraft.amount),
-        } as Sale : sale
+        } as Sale, vatRate) : sale
       )))) return false;
       toast.success('Продажа успешно обновлена');
     } else {
       const nextInvoiceNumber = saleDraft.invoiceNumber || `ИНВ-2023-${String(allSales.length + 1).padStart(2, '0')}`;
-      const saleToAdd: Sale = {
+      const saleToAdd: Sale = withVat({
         id: crypto.randomUUID(),
         invoiceNumber: nextInvoiceNumber,
         client: saleDraft.client!,
@@ -104,7 +113,7 @@ export function useSalesLogic() {
         amount: Number(saleDraft.amount),
         status: saleDraft.status as Sale['status'],
         paymentMethod: saleDraft.paymentMethod as Sale['paymentMethod'],
-      };
+      }, vatRate);
       if (!(await setAllSales(sales => [saleToAdd, ...sales]))) return false;
       toast.success('Продажа успешно добавлена');
     }

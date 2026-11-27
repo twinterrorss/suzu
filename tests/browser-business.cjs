@@ -57,7 +57,7 @@ const B = '00000000-0000-4000-8000-000000000002';
             return response(route, result.rows);
           }
           if (table === 'invoices' && method === 'POST') {
-            await db.query('INSERT INTO public.invoices(user_id,number,client,date,due_date,amount,status) VALUES ($1,$2,$3,$4,$5,$6,$7)', [body.user_id, body.number, body.client, body.date, body.due_date, body.amount, body.status]);
+            await db.query('INSERT INTO public.invoices(user_id,number,client,date,due_date,amount,status,vat_rate,vat_amount) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)', [body.user_id, body.number, body.client, body.date, body.due_date, body.amount, body.status, body.vat_rate ?? null, body.vat_amount ?? null]);
             return response(route, null, 201);
           }
           if (table === 'invoices' && method === 'PATCH') {
@@ -167,6 +167,50 @@ const B = '00000000-0000-4000-8000-000000000002';
     assert.equal((await db.query("SELECT status FROM public.invoices WHERE number='INVOICE-001'")).rows[0].status, 'Не оплачен');
     console.log('PASS invoice status mouse/keyboard selection, SQL persistence and ordinary row preview');
 
+    // VAT: a non-payer cannot charge VAT; after registration sales, expenses and invoices carry it.
+    assert.equal((await records('sales'))[0].vatRate, 'none');
+    assert.equal((await db.query("SELECT vat_rate FROM public.invoices WHERE number='INVOICE-001'")).rows[0].vat_rate, 'none');
+    await open('/kazakhstan-tax');
+    await page.getByText('Компания не стоит на учёте по НДС', {exact:false}).waitFor();
+    await db.query("UPDATE public.profiles SET entity_type='too', tax_regime='general', vat_payer=true, vat_registration_date='2026-01-01' WHERE id=$1", [A]);
+    await open('/sales'); await page.getByRole('button', {name:'Добавить продажу', exact:true}).click();
+    await dialog.getByLabel('Номер счета *', {exact:true}).fill('VAT-001');
+    await dialog.getByLabel('Клиент', {exact:false}).fill('Тестовый клиент');
+    await dialog.getByLabel('Сумма (₸) *', {exact:true}).fill('11600');
+    await dialog.getByLabel('Дата *', {exact:true}).fill('15.11.2026');
+    assert.equal((await dialog.getByTestId('saleVatRate-amount').innerText()).replace(/\s/g, ' '), 'Сумма включает НДС: 1 600,00 ₸');
+    await dialog.getByRole('button', {name:'Добавить', exact:true}).click(); await dialog.waitFor({state:'hidden'});
+    const vatSale = (await records('sales')).find(sale => sale.invoiceNumber === 'VAT-001');
+    assert.deepEqual([vatSale.vatRate, vatSale.vatAmount], ['16', 1600]);
+    await page.getByRole('row').filter({hasText:'VAT-001'}).getByText('1600 ₸ (16%)', {exact:true}).waitFor();
+    await open('/expenses'); await page.getByRole('button', {name:'Добавить расход', exact:true}).click();
+    await dialog.getByLabel('Название', {exact:true}).fill('Аренда с НДС');
+    await dialog.getByRole('button', {name:'Выберите или создайте категорию'}).click();
+    await page.getByPlaceholder('Начните вводить для поиска...').fill('Аренда');
+    await page.keyboard.press('Escape');
+    await dialog.getByLabel('Сумма (₸)', {exact:true}).fill('5800');
+    await dialog.getByText('В зачёт идёт НДС по ЭСФ', {exact:false}).waitFor();
+    await dialog.getByRole('button', {name:'Сохранить', exact:true}).click(); await dialog.waitFor({state:'hidden'});
+    assert.equal((await records('expenses')).find(e => e.title === 'Аренда с НДС').vatAmount, 800);
+    await open('/invoices'); await page.getByRole('button', {name:/Создать сч[её]т/}).click();
+    await dialog.getByLabel('Номер счета', {exact:true}).fill('INVOICE-VAT');
+    await dialog.getByLabel('Клиент', {exact:false}).fill('Тестовый клиент');
+    await dialog.getByLabel('Сумма (₸)', {exact:true}).fill('1100');
+    await dialog.getByLabel('Дата', {exact:true}).fill('2026-11-20');
+    await dialog.getByLabel('НДС', {exact:true}).click(); await page.getByRole('option', {name:/^НДС 10%/}).click();
+    await dialog.getByRole('button', {name:'Создать', exact:true}).click(); await dialog.waitFor({state:'hidden'});
+    assert.deepEqual((await db.query("SELECT vat_rate, vat_amount::float AS vat FROM public.invoices WHERE number='INVOICE-VAT'")).rows[0], {vat_rate:'10', vat:100});
+    await page.getByRole('cell', {name:'INVOICE-VAT', exact:true}).click();
+    await dialog.getByText('В том числе НДС 10%:', {exact:true}).waitFor();
+    await dialog.getByRole('button', {name:'Закрыть', exact:true}).click();
+    await open('/kazakhstan-tax');
+    await page.getByLabel('Год', {exact:true}).last().click(); await page.getByRole('option', {name:'2026', exact:true}).click();
+    await page.getByLabel('Квартал', {exact:true}).click(); await page.getByRole('option', {name:'IV квартал 2026', exact:true}).click();
+    await page.getByLabel('НДС в зачёт, ₸', {exact:true}).fill('400');
+    assert.equal((await page.getByTestId('vat-total').innerText()).replace(/\s/g, ' '), '1 200,00 ₸'); // 1 600 − 400
+    await page.getByText('до 15.02.2027').first().waitFor();
+    console.log('PASS VAT: non-payer locked to «without VAT», payer sale/expense/invoice VAT through SQL, quarterly VAT card');
+
     await open('/employees'); await page.getByRole('button', {name:'Добавить сотрудника', exact:true}).click();
     await dialog.getByLabel('ФИО', {exact:true}).fill('Тестовый Сотрудник');
     await dialog.getByLabel('Должность', {exact:true}).fill('Бухгалтер');
@@ -237,9 +281,9 @@ const B = '00000000-0000-4000-8000-000000000002';
     await page.getByRole('menuitem', {name:'Удалить', exact:true}).press('Enter');
     await page.getByRole('cell', {name:'TEST-001', exact:true}).waitFor({state:'hidden'});
     assert.equal(await page.locator('[role="dialog"]').count(), 0, 'Deleting from the keyboard menu must not open sale details');
-    assert.equal((await records('sales')).length, 0);
-    await expectSalesSummary(page, '0 ₸');
-    await page.reload(); await expectSalesSummary(page, '0 ₸');
+    assert.deepEqual((await records('sales')).map(sale => sale.invoiceNumber), ['VAT-001']);
+    await expectSalesSummary(page, '11 600 ₸', 'VAT-001');
+    await page.reload(); await expectSalesSummary(page, '11 600 ₸', 'VAT-001');
     console.log('PASS sale keyboard menu deletion persists without opening details; summary resets after reload');
     assert.ok(saves >= 7);
     assert.deepEqual(errors, []); assert.deepEqual(unexpected, []); assert.deepEqual(blocked, []);

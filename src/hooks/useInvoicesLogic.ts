@@ -15,6 +15,8 @@ export type Invoice = {
   due_date: string | null;
   amount: number;
   status: string;
+  vat_rate?: string | null;
+  vat_amount?: number | null;
   created_at: string | null;
   updated_at: string | null;
 };

@@ -3,6 +3,7 @@ import React from 'react';
 import DataTable from '@/components/ui/DataTable';
 import { Edit, Trash2 } from 'lucide-react';
 import { Sale } from '@/hooks/useSalesLogic';
+import { VAT_RATE_SHORT } from '@/utils/vat';
 
 interface SalesTableProps {
   sales: Sale[];
@@ -34,6 +35,12 @@ const SalesTable: React.FC<SalesTableProps> = ({
       header: 'Сумма',
       accessorKey: 'amount' as keyof Sale,
       cell: (sale: Sale) => <span>{sale.amount} ₸</span>,
+      className: 'text-right'
+    },
+    {
+      header: 'В т.ч. НДС',
+      accessorKey: 'vatAmount' as keyof Sale,
+      cell: (sale: Sale) => <span className="text-xs">{sale.vatRate ? (sale.vatRate === 'none' ? 'Без НДС' : `${sale.vatAmount} ₸ (${VAT_RATE_SHORT[sale.vatRate]})`) : 'не указан'}</span>,
       className: 'text-right'
     },
     {

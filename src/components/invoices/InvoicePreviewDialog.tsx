@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Invoice } from "@/hooks/useInvoicesLogic";
 import { useAuth } from "@/contexts/auth";
 import { requisitesLines } from "@/lib/companyRequisites";
+import { VAT_RATE_SHORT, isVatRate } from "@/utils/vat";
 
 interface Props {
   open: boolean;
@@ -57,6 +58,12 @@ const InvoicePreviewDialog: React.FC<Props> = ({ open, onOpenChange, invoice }) 
           <div>
             <span className="font-medium">Сумма:</span> {invoice.amount} ₸
           </div>
+          {isVatRate(invoice.vat_rate) && (
+            <div>
+              <span className="font-medium">{invoice.vat_rate === 'none' ? 'Без НДС' : `В том числе НДС ${VAT_RATE_SHORT[invoice.vat_rate]}:`}</span>
+              {invoice.vat_rate !== 'none' && <> {invoice.vat_amount} ₸</>}
+            </div>
+          )}
           <div>
             <span className="font-medium">Статус:</span>{" "}
             <span>{invoice.status}</span>

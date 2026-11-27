@@ -9,6 +9,7 @@ import {
   sumByDate, yearToDateBefore, type RegimePeriod,
 } from '@/utils/regimeTaxes';
 import { SUPPORTED_TAX_YEARS, defaultTaxYear } from '@/lib/taxYears';
+import { netOfVat } from '@/utils/vat';
 import { errorMessage } from '@/lib/errors';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -45,13 +46,15 @@ const RegimeTaxCard = () => {
     if (!activePeriod) return null;
     try {
       const { from, to } = periodBounds(activePeriod);
-      const income = sumByDate(ledger.sales, from, to);
-      const expenses = sumByDate(ledger.expenses, from, to);
-      return { income, expenses, before: yearToDateBefore(ledger.sales, activePeriod), error: null };
+      // Income excludes output VAT; deductible expenses exclude input VAT a VAT payer offsets.
+      const sales = netOfVat(ledger.sales, true);
+      const income = sumByDate(sales, from, to);
+      const expenses = sumByDate(netOfVat(ledger.expenses, Boolean(profile?.vat_payer)), from, to);
+      return { income, expenses, before: yearToDateBefore(sales, activePeriod), error: null };
     } catch (error) {
       return { income: null, expenses: null, before: 0, error: errorMessage(error) };
     }
-  }, [activePeriod, ledger.sales, ledger.expenses]);
+  }, [activePeriod, ledger.sales, ledger.expenses, profile?.vat_payer]);
 
   if (!regime || !entity) {
     return (
@@ -192,8 +195,8 @@ const RegimeTaxCard = () => {
           </div>
         )}
         <p className="text-xs text-muted-foreground">
-          Доход берётся из всех продаж за период, включая неоплаченные. В расчёт не входят зарплатные налоги, социальные
-          платежи ИП за себя, НДС и авансовые платежи. Ставки по Налоговому кодексу, действующему с 2026 года, МРП — по году периода; результат стоит сверить с бухгалтером.
+          Доход берётся из всех продаж за период, включая неоплаченные, без НДС; у плательщика НДС расходы тоже без НДС. В расчёт не входят зарплатные налоги, социальные
+          платежи ИП за себя, НДС (см. ниже) и авансовые платежи. Ставки по Налоговому кодексу, действующему с 2026 года, МРП — по году периода; результат стоит сверить с бухгалтером.
         </p>
       </CardContent>
     </Card>

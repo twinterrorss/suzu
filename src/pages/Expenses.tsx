@@ -13,8 +13,9 @@ import DateRangeFilter from '@/components/expenses/DateRangeFilter';
 import AddExpenseDialog from '@/components/expenses/AddExpenseDialog';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { useDemoSaveBlocker } from "@/contexts/demo";
+import { VAT_RATE_SHORT, withVat, type VatFields, type VatRate } from '@/utils/vat';
 
-export interface Expense {
+export interface Expense extends VatFields {
   id: string;
   title: string;
   category: string;
@@ -42,12 +43,12 @@ const Expenses = () => {
   const [expenseToDelete, setExpenseToDelete] = useState<Expense | null>(null);
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
 
-  const handleAddExpense = async (expenseData: Omit<Expense, 'id' | 'date'>) => {
-    const newExpense: Expense = {
+  const handleAddExpense = async ({vatRate, ...expenseData}: Omit<Expense, 'id' | 'date' | 'vatRate' | 'vatAmount'> & {vatRate: VatRate}) => {
+    const newExpense: Expense = withVat({
       id: editingExpense?.id ?? crypto.randomUUID(),
       ...expenseData,
       date: editingExpense?.date ?? new Date().toLocaleDateString('ru-RU'),
-    };
+    }, vatRate);
     
     if (!(await setExpenses(rows => editingExpense ? rows.map(row => row.id === editingExpense.id ? newExpense : row) : [newExpense, ...rows]))) return false;
     toast.success('Расход сохранён');
@@ -101,6 +102,12 @@ const Expenses = () => {
       header: 'Сумма',
       accessorKey: 'amount' as keyof Expense,
       cell: (expense: Expense) => <span>{expense.amount} ₸</span>,
+      className: 'text-right'
+    },
+    {
+      header: 'В т.ч. НДС',
+      accessorKey: 'vatAmount' as keyof Expense,
+      cell: (expense: Expense) => <span className="text-xs">{expense.vatRate ? (expense.vatRate === 'none' ? 'Без НДС' : `${expense.vatAmount} ₸ (${VAT_RATE_SHORT[expense.vatRate]})`) : 'не указан'}</span>,
       className: 'text-right'
     },
     {

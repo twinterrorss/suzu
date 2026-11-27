@@ -7,6 +7,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Sale } from "@/hooks/useSalesLogic";
+import { VAT_RATE_SHORT } from "@/utils/vat";
 
 interface SaleViewDialogProps {
   sale: Sale | null;
@@ -53,6 +54,11 @@ const SaleViewDialog: React.FC<SaleViewDialogProps> = ({
               <label className="text-sm font-medium text-gray-500">Способ оплаты</label>
               <p className="mt-1 text-sm">{sale.paymentMethod}</p>
             </div>
+          </div>
+
+          <div>
+            <label className="text-sm font-medium text-gray-500">НДС</label>
+            <p className="mt-1 text-sm">{!sale.vatRate ? 'Ставка не указана' : sale.vatRate === 'none' ? 'Без НДС' : `${VAT_RATE_SHORT[sale.vatRate]}, в т.ч. ${sale.vatAmount} ₸`}</p>
           </div>
           
           <div>

@@ -113,6 +113,8 @@ export type Database = {
           status: string
           updated_at: string | null
           user_id: string
+          vat_amount: number | null
+          vat_rate: string | null
         }
         Insert: {
           amount: number
@@ -125,6 +127,8 @@ export type Database = {
           status?: string
           updated_at?: string | null
           user_id: string
+          vat_amount?: number | null
+          vat_rate?: string | null
         }
         Update: {
           amount?: number
@@ -137,6 +141,8 @@ export type Database = {
           status?: string
           updated_at?: string | null
           user_id?: string
+          vat_amount?: number | null
+          vat_rate?: string | null
         }
         Relationships: []
       }

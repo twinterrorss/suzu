@@ -6,7 +6,7 @@
 // VAT, CIT advance payments, loss carry-forward, preferential rates and regional maslikhat decisions
 // other than the simplified-declaration rate the user enters.
 import { cents, money, roundedRatio } from './kazakhstanTaxCalculations';
-import { parseBusinessDate } from './dates';
+import { isoDay, taxDeadline } from './dates';
 import type { EntityType, TaxRegime } from '@/lib/companyRequisites';
 import { defaultTaxYear, draftYearWarning, taxYear } from '@/lib/taxYears';
 
@@ -56,11 +56,6 @@ export function periodLabel(period: RegimePeriod): string {
   if (period.kind === 'half') return `${period.index === 1 ? 'I' : 'II'} полугодие ${period.year}`;
   return `${MONTHS_RU[period.index - 1]} ${period.year}`;
 }
-
-const isoDay = (value: string) => {
-  const date = parseBusinessDate(value);
-  return Number.isNaN(date.getTime()) ? null : `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
-};
 
 /** Sums record amounts dated within [from, to]. Records with unreadable dates are counted separately. */
 export function sumByDate(records: readonly { date: string; amount: number }[], from: string, to: string) {
@@ -146,8 +141,8 @@ export function calculateRegimeTax(input: RegimeTaxInput): RegimeTaxResult {
       rows: [...rows, ['Ставка', `${rate}%`], [isIp ? 'ИПН' : 'КПН', formatMoney(money(tax))]],
       form: '910.00',
       deadlines: half === 1
-        ? [['Сдать декларацию', `15.08.${year}`], ['Уплатить налог', `25.08.${year}`]]
-        : [['Сдать декларацию', `15.02.${year + 1}`], ['Уплатить налог', `25.02.${year + 1}`]],
+        ? [['Сдать декларацию', taxDeadline(year, 8, 15)], ['Уплатить налог', taxDeadline(year, 8, 25)]]
+        : [['Сдать декларацию', taxDeadline(year + 1, 2, 15)], ['Уплатить налог', taxDeadline(year + 1, 2, 25)]],
       warnings,
     };
   }
@@ -181,7 +176,7 @@ export function calculateRegimeTax(input: RegimeTaxInput): RegimeTaxResult {
     if (income > mrp(monthlyLimitMrp)) warnings.push(`Доход за месяц превысил ${monthlyLimitMrp} МРП (${formatMoney(money(mrp(monthlyLimitMrp)))}).`);
     if (before + income > mrp(yearlyLimitMrp)) warnings.push(`Доход с начала года превысил ${yearlyLimitMrp.toLocaleString('ru-RU')} МРП (${formatMoney(money(mrp(yearlyLimitMrp)))}).`);
     const month = period.kind === 'month' ? period.index : 12;
-    const due = month === 12 ? `25.01.${year + 1}` : `25.${pad(month + 1)}.${year}`;
+    const due = taxDeadline(year, month + 1, 25);
     return {
       taxName: 'Социальные платежи', base: money(income), tax: money(tax), rateLabel: `${socialRate}%`,
       rows: [...rows, ['ИПН', '0 ₸ (ставка 0%)'], [`Социальные платежи ${socialRate}%`, formatMoney(money(tax))]],

@@ -4,8 +4,11 @@ import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import CategorySelector from './CategorySelector';
+import VatRateSelect from '@/components/tax/VatRateSelect';
+import { useAuth } from '@/contexts/auth';
+import { defaultVatRate, isVatRate, type VatFields, type VatRate } from '@/utils/vat';
 
-interface Expense {
+interface Expense extends VatFields {
   id: string;
   title: string;
   category: string;
@@ -18,7 +21,7 @@ interface Props {
   initial?: Expense | null;
   isOpen: boolean;
   onClose: () => void;
-  onAddExpense: (expense: Omit<Expense, 'id' | 'date'>) => Promise<boolean>;
+  onAddExpense: (expense: Omit<Expense, 'id' | 'date' | 'vatRate' | 'vatAmount'> & { vatRate: VatRate }) => Promise<boolean>;
 }
 
 const AddExpenseDialog: React.FC<Props> = ({ isOpen, onClose, onAddExpense, initial }) => {
@@ -30,16 +33,19 @@ const AddExpenseDialog: React.FC<Props> = ({ isOpen, onClose, onAddExpense, init
   });
 
   const [saving, setSaving] = useState(false);
-  useEffect(() => { if(isOpen) setNewExpense(initial ?? {title:'',category:'',amount:0,status:'ожидание'}); }, [isOpen,initial]);
+  const { profile } = useAuth();
+  const vatPayer = Boolean(profile?.vat_payer);
+  useEffect(() => { if(isOpen) setNewExpense(initial ?? {title:'',category:'',amount:0,status:'ожидание',vatRate:defaultVatRate(vatPayer)}); }, [isOpen,initial,vatPayer]);
   const handleSubmit = async () => {
-    if (saving || !newExpense.title?.trim() || !newExpense.category || typeof newExpense.amount !== 'number' || !Number.isFinite(newExpense.amount) || newExpense.amount <= 0) return;
+    if (saving || !newExpense.title?.trim() || !newExpense.category || typeof newExpense.amount !== 'number' || !Number.isFinite(newExpense.amount) || newExpense.amount <= 0 || !isVatRate(newExpense.vatRate)) return;
     setSaving(true);
     
     const saved = await onAddExpense({
       title: newExpense.title,
       category: newExpense.category,
       amount: newExpense.amount || 0,
-      status: newExpense.status || 'ожидание'
+      status: newExpense.status || 'ожидание',
+      vatRate: newExpense.vatRate,
     });
     
     setSaving(false); if (!saved) return;
@@ -89,6 +95,17 @@ const AddExpenseDialog: React.FC<Props> = ({ isOpen, onClose, onAddExpense, init
             />
           </div>
           
+          <VatRateSelect
+            id="expenseVatRate"
+            label="НДС поставщика"
+            value={newExpense.vatRate}
+            onChange={(vatRate) => setNewExpense({...newExpense, vatRate})}
+            amount={newExpense.amount}
+            vatPayer={vatPayer}
+          />
+          {vatPayer && newExpense.vatRate && newExpense.vatRate !== 'none' && newExpense.vatRate !== '0' && (
+            <p className="text-xs text-muted-foreground">В зачёт идёт НДС по ЭСФ от поставщика — плательщика НДС, если расход связан с облагаемым оборотом.</p>
+          )}
           <div className="flex gap-2 justify-end">
             <Button variant="outline" onClick={onClose}>
               Отмена
