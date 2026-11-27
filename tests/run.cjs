@@ -10,5 +10,6 @@ require('./regime-taxes.cjs');
 require('./vat.cjs');
 require('./declarations.cjs');
 require('./isna.cjs');
+require('./esf.cjs');
 require('./contracts.cjs');
 require('./ops.cjs');

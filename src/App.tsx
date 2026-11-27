@@ -34,6 +34,7 @@ const LogoGenPage = lazy(() => import("./pages/LogoGenPage"));
 const KazakhstanTax = lazy(() => import("./pages/KazakhstanTax"));
 const Declarations = lazy(() => import("./pages/Declarations"));
 const Contracts = lazy(() => import("./pages/Contracts"));
+const EsfPage = lazy(() => import("./pages/Esf"));
 const ChartOfAccounts = lazy(() => import("./pages/ChartOfAccounts"));
 const EmailVerification = lazy(() => import("./pages/EmailVerification"));
 import { GoogleAnalytics } from "./components/analytics/GoogleAnalytics";
@@ -74,6 +75,8 @@ function App() {
                 <Route path="/declarations/:id" element={<ProtectedRoute><Declarations /></ProtectedRoute>} />
                 <Route path="/contracts" element={<ProtectedRoute><Contracts /></ProtectedRoute>} />
                 <Route path="/contracts/:id" element={<ProtectedRoute><Contracts /></ProtectedRoute>} />
+                <Route path="/esf" element={<ProtectedRoute><EsfPage /></ProtectedRoute>} />
+                <Route path="/esf/:id" element={<ProtectedRoute><EsfPage /></ProtectedRoute>} />
                 <Route path="/chart-of-accounts" element={<ProtectedRoute><ChartOfAccounts /></ProtectedRoute>} />
                 <Route path="/settings" element={<ProtectedRoute><Settings /></ProtectedRoute>} />
                 <Route path="/categories" element={<ProtectedRoute><Categories /></ProtectedRoute>} />

@@ -1,7 +1,8 @@
 
 import React from 'react';
 import DataTable from '@/components/ui/DataTable';
-import { Edit, Trash2 } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { Edit, ReceiptText, Trash2 } from 'lucide-react';
 import { Sale } from '@/hooks/useSalesLogic';
 import { VAT_RATE_SHORT } from '@/utils/vat';
 
@@ -18,6 +19,7 @@ const SalesTable: React.FC<SalesTableProps> = ({
   onDelete,
   onView,
 }) => {
+  const navigate = useNavigate();
   const saleColumns = [
     {
       header: 'Номер счета',
@@ -68,6 +70,11 @@ const SalesTable: React.FC<SalesTableProps> = ({
       label: 'Редактировать',
       onClick: onEdit,
       icon: <Edit className="h-4 w-4" />
+    },
+    {
+      label: 'Выписать ЭСФ',
+      onClick: (sale: Sale) => navigate('/esf/new?sale=' + encodeURIComponent(sale.id)),
+      icon: <ReceiptText className="h-4 w-4" />
     },
     {
       label: 'Удалить',
