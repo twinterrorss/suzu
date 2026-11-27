@@ -29,22 +29,22 @@ async function login(db,id=A) {
 }
 const save=(db,name,records,rev=0,owner=A)=>db.query('SELECT public.save_user_collection($1,$2,$3::jsonb,$4) AS revision',[owner,name,JSON.stringify(records),rev]);
 const rejected=promise=>assert.rejects(promise,error=>error.code==='23514');
-const taxRecord=(input,id='tax')=>({...calculateKazakhstanTaxes(input),id,calculation_input:input,calculation_period:'2026-10-01',created_at:'2026-10-31T00:00:00Z',updated_at:'2026-10-31T00:00:00Z'});
-const payroll=(id,month,salary=350000)=>({id,period:MONTHS[month]+' 2026',status:'Ожидается',employeeEntries:[{id:'employee',name:'Тестовый сотрудник',position:'Бухгалтер',grossSalary:salary,taxes:0,netSalary:0}]});
+const taxRecord=(input,id='tax',period='2026-10-01')=>({...calculateKazakhstanTaxes(input),id,calculation_input:input,calculation_period:period,created_at:'2026-10-31T00:00:00Z',updated_at:'2026-10-31T00:00:00Z'});
+const payroll=(id,month,salary=350000,year=2026)=>({id,period:MONTHS[month]+' '+year,status:'Ожидается',employeeEntries:[{id:'employee',name:'Тестовый сотрудник',position:'Бухгалтер',grossSalary:salary,taxes:0,netSalary:0}]});
 
 test('server recomputes salary from inputs and rejects coherent forged tax totals atomically',async()=>{
   const db=await setup();
   try {
     const fixtures=JSON.parse(fs.readFileSync(path.join(root,'tests/fixtures/accountant-cases.json'),'utf8'));
     for(const fixture of fixtures.cases) {
-      const sql=(await db.query('SELECT public.calculate_salary_2026($1::jsonb) AS result',[JSON.stringify(fixture.input)])).rows[0].result;
+      const sql=(await db.query('SELECT public.calculate_salary($1::jsonb) AS result',[JSON.stringify(fixture.input)])).rows[0].result;
       assert.deepEqual(sql,fixture.expected,fixture.id+' SQL');
       assert.deepEqual(calculateKazakhstanTaxes(fixture.input),fixture.expected,fixture.id+' browser');
     }
     // Independent NUMERIC and integer-tiyn implementations must agree around
     // half-tiyn boundaries, not only on rounded example salaries.
-    const samples=Array.from({length:1000},(_,i)=>({grossSalary:((i*7919+5)%100000000)/100,taxableIncomeYearToDate:36761500,applyBasicDeduction:i%2===0}));
-    const sqlSamples=(await db.query('SELECT public.calculate_salary_2026(value) AS result FROM jsonb_array_elements($1::jsonb)',[JSON.stringify(samples)])).rows;
+    const samples=Array.from({length:1000},(_,i)=>({grossSalary:((i*7919+5)%100000000)/100,year:i%3===0?2027:2026,taxableIncomeYearToDate:i%3===0?39890500-1000:36761500,applyBasicDeduction:i%2===0,employerPensionEligible:i%5!==0}));
+    const sqlSamples=(await db.query('SELECT public.calculate_salary(value) AS result FROM jsonb_array_elements($1::jsonb)',[JSON.stringify(samples)])).rows;
     for(let i=0;i<samples.length;i++) assert.deepEqual(calculateKazakhstanTaxes(samples[i]),sqlSamples[i].result,'rounding sample '+i);
     await login(db);
     const original=taxRecord({grossSalary:350000});
@@ -61,8 +61,17 @@ test('server recomputes salary from inputs and rejects coherent forged tax total
     await rejected(save(db,'tax_calculations',[{...original,calculation_period:'2027-01-01'}],1));
     assert.deepEqual((await db.query('SELECT records,revision FROM public.user_collections')).rows,before);
     assert.equal((await db.query('SELECT count(*) AS n FROM public.audit_trail')).rows[0].n,auditBefore);
-    await assert.rejects(db.query("SELECT public.calculate_salary_2026('{\"grossSalary\":350000}')"),e=>e.code==='42501');
+    await assert.rejects(db.query("SELECT public.calculate_salary('{\"grossSalary\":350000}')"),e=>e.code==='42501');
     await save(db,'tax_calculations',[taxRecord({grossSalary:350000,applyBasicDeduction:false,employerPensionEligible:false})],1);
+    // 2027 is accepted when the input year matches the month; other years are not.
+    const next=taxRecord({grossSalary:350000,year:2027},'tax-2027','2027-01-01');
+    await save(db,'tax_calculations',[next],2);
+    await rejected(save(db,'tax_calculations',[{...next,calculation_period:'2026-12-01'}],3));
+    await rejected(save(db,'tax_calculations',[{...taxRecord({grossSalary:350000}),calculation_period:'2028-01-01'}],3));
+    await rejected(save(db,'tax_calculations',[{...next,calculation_input:{grossSalary:350000,year:2028}}],3));
+    await rejected(save(db,'tax_calculations',[{...next,calculation_input:{grossSalary:350000,year:2027.5}}],3));
+    await rejected(save(db,'tax_calculations',[{...next,calculation_input:{grossSalary:350000,year:'2027'}}],3));
+    await rejected(save(db,'tax_calculations',[{...next,...calculateKazakhstanTaxes({grossSalary:350000}),year:2027}],3));
   } finally {await db.close();}
 });
 
@@ -96,6 +105,21 @@ test('server enforces payroll chronology, consistent opening income and explicit
     await save(db,'payroll',recalculatePayrolls(edited),3);
     assert.equal((await db.query("SELECT revision FROM public.user_collections WHERE name='payroll'")).rows[0].revision,4);
     await save(db,'payroll',[],4);
+    // Across the year boundary: 2027 income starts from zero, 2028 is not supported.
+    const twoYears=recalculatePayrolls([payroll('j27',0,5000000,2027),...MONTHS.map((_,i)=>payroll('m'+i,i,5000000))]);
+    await save(db,'payroll',twoYears,5);
+    const fresh=recalculatePayrolls([payroll('j27',0,5000000,2027)])[0];
+    assert.deepEqual(twoYears[0],fresh);
+    // A January 2027 entry computed with the 2026 year-to-date income (15% bracket) is rejected.
+    const ytd2026=sumMoney(twoYears.slice(1).map(r=>r.employeeEntries[0].taxableIncome));
+    const carriedTax=calculateKazakhstanTaxes({grossSalary:5000000,year:2027,taxableIncomeYearToDate:ytd2026});
+    assert.ok(carriedTax.totalDeductions>fresh.taxes,'the carried-over income would push January 2027 into the 15% bracket');
+    const carried=structuredClone(twoYears);
+    Object.assign(carried[0].employeeEntries[0],{taxes:carriedTax.totalDeductions,netSalary:carriedTax.netSalary,taxableIncome:carriedTax.taxableIncome});
+    Object.assign(carried[0],{taxes:carriedTax.totalDeductions,netPayout:carriedTax.netSalary});
+    await rejected(save(db,'payroll',carried,6));
+    await rejected(save(db,'payroll',[{...fresh,period:'Январь 2028'}],6));
+    await rejected(save(db,'payroll',[{...fresh,period:'Январь'}],6));
   } finally {await db.close();}
 });
 
@@ -106,7 +130,7 @@ test('money limits preserve exact cents and reject oversized totals and yearly a
     for(const salary of [MAX_MONEY,MAX_MONEY-0.01,MAX_MONEY-0.02,MAX_MONEY-0.99,MAX_MONEY-1000.01]) {
       const input={grossSalary:salary};
       const actual=calculateKazakhstanTaxes(input);
-      const expected=(await db.query('SELECT public.calculate_salary_2026($1::jsonb) AS result',[JSON.stringify(input)])).rows[0].result;
+      const expected=(await db.query('SELECT public.calculate_salary($1::jsonb) AS result',[JSON.stringify(input)])).rows[0].result;
       assert.deepEqual(actual,expected,'upper-bound salary '+salary);
     }
     for(const input of [
@@ -116,10 +140,10 @@ test('money limits preserve exact cents and reject oversized totals and yearly a
       {grossSalary:350000,taxableIncomeYearToDate:MAX_MONEY},
     ]) {
       assert.throws(()=>calculateKazakhstanTaxes(input));
-      await rejected(db.query('SELECT public.calculate_salary_2026($1::jsonb)',[JSON.stringify(input)]));
+      await rejected(db.query('SELECT public.calculate_salary($1::jsonb)',[JSON.stringify(input)]));
     }
     const priorAtLimit={grossSalary:0,taxableIncomeYearToDate:MAX_MONEY};
-    assert.deepEqual(calculateKazakhstanTaxes(priorAtLimit),(await db.query('SELECT public.calculate_salary_2026($1::jsonb) AS result',[JSON.stringify(priorAtLimit)])).rows[0].result);
+    assert.deepEqual(calculateKazakhstanTaxes(priorAtLimit),(await db.query('SELECT public.calculate_salary($1::jsonb) AS result',[JSON.stringify(priorAtLimit)])).rows[0].result);
     assert.equal(sumMoney([MAX_MONEY-0.01,0.01]),MAX_MONEY);
     assert.throws(()=>sumMoney([MAX_MONEY,0.01]));
     const salary=MAX_MONEY/2+0.01;

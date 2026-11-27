@@ -4,7 +4,8 @@ require('./load.cjs');
 const T = require('../src/utils/regimeTaxes.ts');
 
 const calc = input => T.calculateRegimeTax(input);
-const H1 = {kind:'half',index:1}, H2 = {kind:'half',index:2}, YEAR = {kind:'year'};
+const H1 = {kind:'half',year:2026,index:1}, H2 = {kind:'half',year:2026,index:2}, YEAR = {kind:'year',year:2026};
+const month = (index, year=2026) => ({kind:'month',year,index});
 
 test('simplified declaration: 4% by default, maslikhat range 2-6%, tiyn rounding, 600 000 MRP limit',()=>{
   const ip = calc({regime:'simplified',entityType:'ip',period:H1,income:10_000_000});
@@ -40,15 +41,15 @@ test('general regime: CIT 20% for legal entities, progressive IIT 10/15% at 230 
 });
 
 test('mobile-app regime: 0% IIT, 4% social payments, monthly and yearly limits, payment by the 25th',()=>{
-  const march = calc({regime:'mobile_app',entityType:'ip',period:{kind:'month',index:3},income:1_000_000});
+  const march = calc({regime:'mobile_app',entityType:'ip',period:month(3),income:1_000_000});
   assert.equal(march.tax,40_000); assert.equal(march.taxName,'Социальные платежи'); assert.equal(march.form,null);
   assert.deepEqual(march.deadlines,[['Уплатить через приложение','25.04.2026']]);
   assert.deepEqual(march.warnings,[]);
-  assert.deepEqual(calc({regime:'mobile_app',entityType:'ip',period:{kind:'month',index:12},income:1}).deadlines[0][1],'25.01.2027');
-  assert.match(calc({regime:'mobile_app',entityType:'ip',period:{kind:'month',index:1},income:1_297_500.01}).warnings[0],/300 МРП/);
-  assert.equal(calc({regime:'mobile_app',entityType:'ip',period:{kind:'month',index:1},income:1_297_500}).warnings.length,0);
-  assert.match(calc({regime:'mobile_app',entityType:'ip',period:{kind:'month',index:12},income:1_000_000,incomeBeforePeriod:14_570_000.01}).warnings.at(-1),/3\s600 МРП/);
-  assert.throws(()=>calc({regime:'mobile_app',entityType:'too',period:{kind:'month',index:1},income:1}),/только индивидуальные/);
+  assert.deepEqual(calc({regime:'mobile_app',entityType:'ip',period:month(12),income:1}).deadlines[0][1],'25.01.2027');
+  assert.match(calc({regime:'mobile_app',entityType:'ip',period:month(1),income:1_297_500.01}).warnings[0],/300 МРП/);
+  assert.equal(calc({regime:'mobile_app',entityType:'ip',period:month(1),income:1_297_500}).warnings.length,0);
+  assert.match(calc({regime:'mobile_app',entityType:'ip',period:month(12),income:1_000_000,incomeBeforePeriod:14_570_000.01}).warnings.at(-1),/3\s600 МРП/);
+  assert.throws(()=>calc({regime:'mobile_app',entityType:'too',period:month(1),income:1}),/только индивидуальные/);
 });
 
 test('farm regime and input validation',()=>{
@@ -60,12 +61,16 @@ test('farm regime and input validation',()=>{
 });
 
 test('periods and ledger aggregation by date',()=>{
-  assert.deepEqual(T.periodBounds({kind:'month',index:2}),{from:'2026-02-01',to:'2026-02-28'});
+  assert.deepEqual(T.periodBounds(month(2)),{from:'2026-02-01',to:'2026-02-28'});
   assert.deepEqual(T.periodBounds(H2),{from:'2026-07-01',to:'2026-12-31'});
-  assert.throws(()=>T.periodBounds({kind:'month',index:13}),/месяц/);
+  assert.throws(()=>T.periodBounds(month(13)),/месяц/);
   assert.equal(T.periodKindFor('simplified'),'half'); assert.equal(T.periodKindFor('mobile_app'),'month'); assert.equal(T.periodKindFor('farm'),'year');
   assert.deepEqual(T.defaultPeriod('simplified',new Date(2026,10,26)),H2);
-  assert.deepEqual(T.defaultPeriod('mobile_app',new Date(2027,0,5)),{kind:'month',index:12});
+  assert.deepEqual(T.defaultPeriod('mobile_app',new Date(2027,0,5)),month(1,2027));
+  assert.deepEqual(T.defaultPeriod('mobile_app',new Date(2028,0,5)),month(12,2027),'after the last supported year');
+  assert.deepEqual(T.defaultPeriod('simplified',new Date(2027,0,5),2026),H2,'a past year defaults to its last period');
+  assert.deepEqual(T.defaultPeriod('general',new Date(2026,10,26),2027),{kind:'year',year:2027});
+  assert.throws(()=>T.periodBounds({kind:'year',year:2028}),/2026–2027/);
   assert.equal(T.periodLabel(H1),'I полугодие 2026');
   const records=[
     {date:'2026-01-01',amount:100.10},{date:'30.06.2026',amount:0.2},{date:'2026-07-01',amount:5},
@@ -74,5 +79,25 @@ test('periods and ledger aggregation by date',()=>{
   assert.deepEqual(T.sumByDate(records,'2026-01-01','2026-06-30'),{total:100.3,count:2,invalid:2});
   assert.equal(T.yearToDateBefore(records,H2),100.3);
   assert.equal(T.yearToDateBefore(records,H1),0);
-  assert.equal(T.yearToDateBefore(records,{kind:'month',index:7}),100.3);
+  assert.equal(T.yearToDateBefore(records,month(7)),100.3);
+});
+
+test('2027: MRP 4 693 for limits and thresholds, deadlines in the next year, draft warning',()=>{
+  const H2_27={kind:'half',year:2027,index:2};
+  const ip=calc({regime:'simplified',entityType:'ip',period:H2_27,income:10_000_000});
+  assert.equal(ip.tax,400_000);
+  assert.deepEqual(ip.deadlines,[['Сдать декларацию','15.02.2028'],['Уплатить налог','25.02.2028']]);
+  assert.match(ip.warnings[0],/проект/);
+  assert.equal(ip.warnings.length,1);
+  // 600 000 × 4 693 = 2 815 800 000 ₸: above the 2026 limit, within the 2027 one.
+  assert.equal(calc({regime:'simplified',entityType:'ip',period:H2_27,income:100_000_000,incomeBeforePeriod:2_700_000_000}).warnings.length,1);
+  assert.match(calc({regime:'simplified',entityType:'ip',period:H2_27,income:115_800_000.01,incomeBeforePeriod:2_700_000_000}).warnings[1],/600\s000 МРП/);
+  // IIT threshold 230 000 × 4 693 = 1 079 390 000 ₸.
+  const ipGeneral=calc({regime:'general',entityType:'ip',period:{kind:'year',year:2027},income:1_079_390_000});
+  assert.equal(ipGeneral.tax,107_939_000); assert.equal(ipGeneral.rateLabel,'10%');
+  assert.deepEqual(calc({regime:'mobile_app',entityType:'ip',period:month(12,2027),income:1}).deadlines[0][1],'25.01.2028');
+  assert.deepEqual(calc({regime:'mobile_app',entityType:'ip',period:month(3,2027),income:1}).deadlines[0][1],'25.04.2027');
+  assert.equal(T.periodLabel(H2_27),'II полугодие 2027');
+  assert.deepEqual(T.periodBounds(month(2,2028-1)),{from:'2027-02-01',to:'2027-02-28'});
+  assert.equal(T.yearToDateBefore([{date:'2026-12-31',amount:5},{date:'2027-03-01',amount:7}],H2_27),7);
 });

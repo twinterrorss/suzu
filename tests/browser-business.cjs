@@ -191,6 +191,24 @@ const B = '00000000-0000-4000-8000-000000000002';
     assert.equal((await records('payroll'))[0].status, 'Выплачено');
     console.log('PASS employees -> payroll: create, edit, mark paid, SQL calculation validation');
 
+    // January 2027: own year-to-date income and 2027 indicators, accepted by the SQL validator.
+    await page.getByRole('button', {name:'Создать ведомость', exact:true}).click();
+    await dialog.getByLabel('Год', {exact:true}).selectOption('2027');
+    await dialog.getByRole('note').filter({hasText:'проект закона о республиканском бюджете'}).waitFor();
+    await dialog.getByLabel('Месяц', {exact:true}).selectOption('0');
+    await dialog.getByRole('button', {name:'Создать',exact:true}).click(); await dialog.waitFor({state:'hidden'});
+    await page.getByRole('row').filter({hasText:'Январь 2027'}).waitFor();
+    const january = (await records('payroll')).find(row => row.period === 'Январь 2027');
+    assert.equal(january.taxes, 58721, '350 000 ₸ with MRP 4 693: ОПВ 35 000 + ВОСМС 7 000 + ИПН 16 721');
+    await page.getByLabel('Месяц расчёта', {exact:true}).fill('2027-01');
+    await page.getByLabel('Начисленная зарплата, ₸', {exact:true}).fill('350000');
+    await page.getByRole('button', {name:'Рассчитать', exact:true}).click();
+    await page.getByRole('button', {name:'Сохранить расчёт', exact:true}).click();
+    await page.getByText('Налоговый расчёт сохранён').waitFor();
+    const [saved] = await records('tax_calculations');
+    assert.equal(saved.calculation_period, '2027-01-01'); assert.equal(saved.year, 2027); assert.equal(saved.employerPension, 15750);
+    console.log('PASS payroll and salary calculator for 2027 with draft-indicator warning');
+
     await open('/employees'); await page.getByRole('button', {name:'Удалить: Тестовый Сотрудник',exact:true}).click();
     failCollection = 'employees';
     await dialog.getByRole('button', {name:'Удалить',exact:true}).click();

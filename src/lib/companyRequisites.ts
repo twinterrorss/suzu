@@ -1,3 +1,5 @@
+import { taxYear } from './taxYears';
+
 // Company requisites and tax status of the account owner.
 // The same rules are enforced in PostgreSQL (see the company_requisites migration).
 
@@ -19,10 +21,10 @@ export const IP_ONLY_REGIMES: readonly TaxRegime[] = ['mobile_app', 'farm'];
 /** Regimes incompatible with VAT registration: moving to them deregisters the payer (Tax Code art. 103). */
 export const NO_VAT_REGIMES: readonly TaxRegime[] = ['simplified', 'mobile_app'];
 
-export const MRP_2026 = 4325;
+/** VAT rate under the Tax Code in force from 01.01.2026, percent. */
+export const VAT_RATE = 16;
 /** Mandatory VAT registration threshold: 10 000 MRP of turnover per calendar year. */
-export const VAT_THRESHOLD_2026 = 10000 * MRP_2026;
-export const VAT_RATE_2026 = 16;
+export const vatThreshold = (year: number) => 10000 * taxYear(year).mrp;
 
 export type CompanyRequisites = {
   organization_name: string | null;

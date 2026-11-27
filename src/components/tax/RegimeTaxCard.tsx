@@ -5,9 +5,10 @@ import { useAuth } from '@/contexts/auth';
 import { useLedger } from '@/hooks/useLedger';
 import { TAX_REGIMES, ENTITY_TYPES } from '@/lib/companyRequisites';
 import {
-  MONTHS_RU, REGIME_PARAMS_2026, calculateRegimeTax, defaultPeriod, formatMoney, periodBounds, periodLabel,
+  MONTHS_RU, REGIME_PARAMS, calculateRegimeTax, defaultPeriod, formatMoney, periodBounds, periodLabel,
   sumByDate, yearToDateBefore, type RegimePeriod,
 } from '@/utils/regimeTaxes';
+import { SUPPORTED_TAX_YEARS, defaultTaxYear } from '@/lib/taxYears';
 import { errorMessage } from '@/lib/errors';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -28,12 +29,17 @@ const RegimeTaxCard = () => {
   const ledger = useLedger();
   const regime = profile?.tax_regime ?? null;
   const entity = profile?.entity_type ?? null;
+  const [year, setYear] = useState(() => defaultTaxYear());
   const [period, setPeriod] = useState<RegimePeriod | null>(null);
   const [incomeInput, setIncomeInput] = useState<string | null>(null);
   const [expensesInput, setExpensesInput] = useState<string | null>(null);
-  const [rateInput, setRateInput] = useState(String(REGIME_PARAMS_2026.simplified.baseRate));
+  const [rateInput, setRateInput] = useState(String(REGIME_PARAMS.simplified.baseRate));
 
-  const activePeriod = useMemo(() => !regime ? null : period && period.kind === defaultPeriod(regime).kind ? period : defaultPeriod(regime), [period, regime]);
+  const activePeriod = useMemo(() => {
+    if (!regime) return null;
+    const fallback = defaultPeriod(regime, new Date(), year);
+    return period && period.kind === fallback.kind && period.year === year ? period : fallback;
+  }, [period, regime, year]);
 
   const totals = useMemo(() => {
     if (!activePeriod) return null;
@@ -62,7 +68,8 @@ const RegimeTaxCard = () => {
     );
   }
 
-  const changePeriod = (next: RegimePeriod) => { setPeriod(next); setIncomeInput(null); setExpensesInput(null); };
+  const changePeriod = (next: RegimePeriod | null) => { setPeriod(next); setIncomeInput(null); setExpensesInput(null); };
+  const changeYear = (next: number) => { setYear(next); changePeriod(null); };
   const income = incomeInput ?? (totals?.income ? asInput(totals.income.total) : '');
   const expenses = expensesInput ?? (totals?.expenses ? asInput(totals.expenses.total) : '');
   const usesExpenses = regime === 'general';
@@ -84,7 +91,7 @@ const RegimeTaxCard = () => {
     }
   }
 
-  const { minRate, maxRate } = REGIME_PARAMS_2026.simplified;
+  const { minRate, maxRate } = REGIME_PARAMS.simplified;
   const source = (count: number | undefined, invalid: number | undefined, what: string) =>
     ledger.loading ? 'Загружаем данные учёта…'
       : `По данным учёта, ${what} за период: ${count ?? 0}` + (invalid ? `; записей с нераспознанной датой не учтено: ${invalid}` : '');
@@ -101,19 +108,28 @@ const RegimeTaxCard = () => {
         {ledger.error && <Alert variant="destructive"><AlertDescription>Не удалось загрузить продажи и расходы: {errorMessage(ledger.error)}. Суммы можно ввести вручную.</AlertDescription></Alert>}
         <div className="grid gap-4 md:grid-cols-2">
           <div className="space-y-2">
+            <Label htmlFor="regime-year">Год</Label>
+            <Select value={String(year)} onValueChange={value => changeYear(Number(value))}>
+              <SelectTrigger id="regime-year"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                {SUPPORTED_TAX_YEARS.map(y => <SelectItem key={y} value={String(y)}>{y}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="space-y-2">
             <Label htmlFor="regime-period">Налоговый период</Label>
             {activePeriod?.kind === 'year' ? (
               <Input id="regime-period" value={periodLabel(activePeriod)} disabled />
             ) : (
               <Select
                 value={String(activePeriod && 'index' in activePeriod ? activePeriod.index : '')}
-                onValueChange={value => changePeriod(activePeriod?.kind === 'half' ? { kind: 'half', index: Number(value) as 1 | 2 } : { kind: 'month', index: Number(value) })}
+                onValueChange={value => changePeriod(activePeriod?.kind === 'half' ? { kind: 'half', year, index: Number(value) as 1 | 2 } : { kind: 'month', year, index: Number(value) })}
               >
                 <SelectTrigger id="regime-period"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   {activePeriod?.kind === 'half'
-                    ? [1, 2].map(index => <SelectItem key={index} value={String(index)}>{periodLabel({ kind: 'half', index: index as 1 | 2 })}</SelectItem>)
-                    : MONTHS_RU.map((name, i) => <SelectItem key={name} value={String(i + 1)}>{periodLabel({ kind: 'month', index: i + 1 })}</SelectItem>)}
+                    ? [1, 2].map(index => <SelectItem key={index} value={String(index)}>{periodLabel({ kind: 'half', year, index: index as 1 | 2 })}</SelectItem>)
+                    : MONTHS_RU.map((name, i) => <SelectItem key={name} value={String(i + 1)}>{periodLabel({ kind: 'month', year, index: i + 1 })}</SelectItem>)}
                 </SelectContent>
               </Select>
             )}
@@ -177,7 +193,7 @@ const RegimeTaxCard = () => {
         )}
         <p className="text-xs text-muted-foreground">
           Доход берётся из всех продаж за период, включая неоплаченные. В расчёт не входят зарплатные налоги, социальные
-          платежи ИП за себя, НДС и авансовые платежи. Ставки по Налоговому кодексу 2026 года; результат стоит сверить с бухгалтером.
+          платежи ИП за себя, НДС и авансовые платежи. Ставки по Налоговому кодексу, действующему с 2026 года, МРП — по году периода; результат стоит сверить с бухгалтером.
         </p>
       </CardContent>
     </Card>

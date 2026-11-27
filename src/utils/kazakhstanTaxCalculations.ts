@@ -1,14 +1,13 @@
-// Standard resident employee, full month, general-regime legal entity, 2026.
+// Standard resident employee, full month, general-regime legal entity.
+// Year-dependent MRP, MZP and the employer pension rate: src/lib/taxYears.ts.
 // Supported scope and accountant acceptance cases: docs/ACCOUNTANT_REVIEW.md.
-export const TAX_YEAR = 2026;
+import { taxYear } from '@/lib/taxYears';
+
+/** Year assumed for inputs saved before calculations became year-aware. */
+export const LEGACY_TAX_YEAR = 2026;
 // At 10^12 KZT, Number's spacing stays far below 0.01 and integer tiyn remain
 // exactly representable. Keep this implementation limit aligned with SQL.
 export const MAX_MONEY = 1_000_000_000_000;
-export const TAX_RATES = {
-  PENSION_RATE: 0.10, INCOME_TAX_RATE: 0.10, SOCIAL_TAX_RATE: 0.06,
-  SOCIAL_CONTRIBUTIONS_RATE: 0.05, OSMS_RATE: 0.02, MIN_WAGE: 85000,
-  MRP: 4325, MAX_PENSION_BASE: 4250000,
-};
 export interface TaxCalculationInput {
   grossSalary: number;
   year?: number;
@@ -44,26 +43,34 @@ export const sumMoney = (values: readonly number[]) => {
 
 export function calculateKazakhstanTaxes(input: TaxCalculationInput): TaxCalculationResult {
   const {grossSalary, applyBasicDeduction = true, taxableIncomeYearToDate = 0, employerPensionEligible = true} = input;
-  if ((input.year ?? TAX_YEAR) !== TAX_YEAR) throw new Error('Поддерживается расчёт за 2026 год');
+  const year = input.year ?? LEGACY_TAX_YEAR;
+  const params = taxYear(year);
   if (input.hasDisability) throw new Error('Льготные категории требуют отдельного расчёта');
   const salary = cents(grossSalary);
   const prior = cents(taxableIncomeYearToDate);
-  const pension = roundedRatio(min(salary, 425000000n), 10n);
-  const medical = roundedRatio(min(salary, 170000000n) * 2n, 100n);
-  const taxable = max(0n, salary - pension - medical - (applyBasicDeduction ? 12975000n : 0n));
+  const mrp = BigInt(params.mrp) * 100n;
+  const mzp = BigInt(params.mzp) * 100n;
+  // ОПВ 10% up to 50 MZP; ВОСМС 2% up to 20 MZP; basic deduction 30 MRP.
+  const pension = roundedRatio(min(salary, 50n * mzp), 10n);
+  const medical = roundedRatio(min(salary, 20n * mzp) * 2n, 100n);
+  const taxable = max(0n, salary - pension - medical - (applyBasicDeduction ? 30n * mrp : 0n));
   if (prior + taxable > 100000000000000n) throw new Error('Накопленный доход превышает поддерживаемый предел');
-  const ordinary = min(taxable, max(0n, 3676250000n - prior));
+  // ИПН 10% up to 8 500 MRP of the year's income, 15% above.
+  const ordinary = min(taxable, max(0n, 8500n * mrp - prior));
   const incomeTax = roundedRatio(ordinary * 10n + (taxable - ordinary) * 15n, 100n);
-  const social = salary === 0n ? 0n : roundedRatio(min(max(salary - pension, 8500000n), 59500000n) * 5n, 100n);
-  const socialTax = salary === 0n ? 0n : roundedRatio(max(salary - pension - medical, 6055000n) * 6n, 100n);
-  const employerMedical = roundedRatio(min(salary, 340000000n) * 3n, 100n);
-  const employerPension = salary === 0n || !employerPensionEligible ? 0n : roundedRatio(min(max(salary, 8500000n), 425000000n) * 35n, 1000n);
+  // СО 5% of income less ОПВ within 1–7 MZP; СН 6% with a 14 MRP minimum base.
+  const social = salary === 0n ? 0n : roundedRatio(min(max(salary - pension, mzp), 7n * mzp) * 5n, 100n);
+  const socialTax = salary === 0n ? 0n : roundedRatio(max(salary - pension - medical, 14n * mrp) * 6n, 100n);
+  // ООСМС 3% up to 40 MZP; ОПВР within 1–50 MZP at the year's rate.
+  const employerMedical = roundedRatio(min(salary, 40n * mzp) * 3n, 100n);
+  const employerPension = salary === 0n || !employerPensionEligible ? 0n
+    : roundedRatio(min(max(salary, mzp), 50n * mzp) * BigInt(params.employerPensionPermille), 1000n);
   const deductions = pension + incomeTax + medical;
   return {
     grossSalary, pensionContribution: money(pension), incomeTax: money(incomeTax),
     socialTax: money(socialTax), socialContributions: money(social), osmsContribution: money(medical),
     employerOsms: money(employerMedical), employerPension: money(employerPension),
     totalDeductions: money(deductions), netSalary: money(salary - deductions),
-    taxableIncome: money(taxable), year: TAX_YEAR,
+    taxableIncome: money(taxable), year,
   };
 }

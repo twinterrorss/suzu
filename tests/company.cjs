@@ -68,7 +68,9 @@ test('client validation of company requisites',()=>{
   // A VAT date without VAT status is dropped, not saved.
   assert.equal(C.normalizeRequisites({...ok,vat_payer:false}).vat_registration_date,null);
   assert.equal(C.defaultKbe('ip'),'19'); assert.equal(C.defaultKbe('too'),'17');
-  assert.equal(C.VAT_THRESHOLD_2026,43250000);
+  assert.equal(C.vatThreshold(2026),43250000);
+  assert.equal(C.vatThreshold(2027),46930000);
+  assert.equal(C.VAT_RATE,16);
   assert.deepEqual(C.requisitesLines({...ok,entity_type:'too'}).slice(0,2),[['Организация','ТОО Ромашка'],['БИН',VALID_BIN]]);
   assert.deepEqual(C.requisitesLines({...ok,entity_type:'ip'})[1],['ИИН',VALID_BIN]);
   assert.deepEqual(C.requisitesLines(null),[]);

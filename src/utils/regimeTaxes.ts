@@ -1,4 +1,5 @@
 // Business income taxes by tax regime, Tax Code of the Republic of Kazakhstan in force from 01.01.2026.
+// Rates and limits in MRP are the same for every supported year; MRP itself comes from src/lib/taxYears.ts.
 // Covered: simplified declaration (910.00), general regime CIT for legal entities and IIT for
 // individual entrepreneurs, the special mobile-app regime and the farm regime. Not covered here:
 // payroll taxes (see kazakhstanTaxCalculations.ts), the entrepreneur's own social payments,
@@ -7,18 +8,19 @@
 import { cents, money, roundedRatio } from './kazakhstanTaxCalculations';
 import { parseBusinessDate } from './dates';
 import type { EntityType, TaxRegime } from '@/lib/companyRequisites';
+import { defaultTaxYear, draftYearWarning, taxYear } from '@/lib/taxYears';
 
-export const REGIME_TAX_YEAR = 2026;
-export const MRP = 4325;
-
-export const REGIME_PARAMS_2026 = {
+export const REGIME_PARAMS = {
   simplified: { baseRate: 4, minRate: 2, maxRate: 6, incomeLimitMrp: 600_000 },
   general: { citRate: 20, ipnRate: 10, ipnHighRate: 15, ipnThresholdMrp: 230_000 },
   mobileApp: { socialRate: 4, monthlyLimitMrp: 300, yearlyLimitMrp: 3_600 },
   farm: { ipnRate: 0.5 },
 } as const;
 
-export type RegimePeriod = { kind: 'year' } | { kind: 'half'; index: 1 | 2 } | { kind: 'month'; index: number };
+export type RegimePeriod =
+  | { kind: 'year'; year: number }
+  | { kind: 'half'; year: number; index: 1 | 2 }
+  | { kind: 'month'; year: number; index: number };
 
 export const MONTHS_RU = ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'];
 
@@ -27,30 +29,32 @@ export function periodKindFor(regime: TaxRegime): RegimePeriod['kind'] {
   return regime === 'simplified' ? 'half' : regime === 'mobile_app' ? 'month' : 'year';
 }
 
-export function defaultPeriod(regime: TaxRegime, today = new Date()): RegimePeriod {
+/** The current period of the regime; the last period of a past year or the first one of a future year. */
+export function defaultPeriod(regime: TaxRegime, today = new Date(), year = defaultTaxYear(today)): RegimePeriod {
   const kind = periodKindFor(regime);
-  const month = today.getFullYear() === REGIME_TAX_YEAR ? today.getMonth() + 1 : 12;
-  if (kind === 'half') return { kind, index: month <= 6 ? 1 : 2 };
-  if (kind === 'month') return { kind, index: month };
-  return { kind };
+  const month = today.getFullYear() === year ? today.getMonth() + 1 : today.getFullYear() > year ? 12 : 1;
+  if (kind === 'half') return { kind, year, index: month <= 6 ? 1 : 2 };
+  if (kind === 'month') return { kind, year, index: month };
+  return { kind, year };
 }
 
 const pad = (value: number) => String(value).padStart(2, '0');
-const lastDay = (month: number) => new Date(Date.UTC(REGIME_TAX_YEAR, month, 0)).getUTCDate();
+const lastDay = (year: number, month: number) => new Date(Date.UTC(year, month, 0)).getUTCDate();
 
 /** Inclusive ISO date bounds of the period and the start of the year for year-to-date limits. */
 export function periodBounds(period: RegimePeriod): { from: string; to: string } {
-  const y = REGIME_TAX_YEAR;
+  const y = period.year;
+  taxYear(y);
   if (period.kind === 'year') return { from: `${y}-01-01`, to: `${y}-12-31` };
   if (period.kind === 'half') return period.index === 1 ? { from: `${y}-01-01`, to: `${y}-06-30` } : { from: `${y}-07-01`, to: `${y}-12-31` };
   if (!Number.isInteger(period.index) || period.index < 1 || period.index > 12) throw new Error('Некорректный месяц');
-  return { from: `${y}-${pad(period.index)}-01`, to: `${y}-${pad(period.index)}-${pad(lastDay(period.index))}` };
+  return { from: `${y}-${pad(period.index)}-01`, to: `${y}-${pad(period.index)}-${pad(lastDay(y, period.index))}` };
 }
 
 export function periodLabel(period: RegimePeriod): string {
-  if (period.kind === 'year') return `${REGIME_TAX_YEAR} год`;
-  if (period.kind === 'half') return `${period.index === 1 ? 'I' : 'II'} полугодие ${REGIME_TAX_YEAR}`;
-  return `${MONTHS_RU[period.index - 1]} ${REGIME_TAX_YEAR}`;
+  if (period.kind === 'year') return `${period.year} год`;
+  if (period.kind === 'half') return `${period.index === 1 ? 'I' : 'II'} полугодие ${period.year}`;
+  return `${MONTHS_RU[period.index - 1]} ${period.year}`;
 }
 
 const isoDay = (value: string) => {
@@ -77,7 +81,7 @@ export function yearToDateBefore(records: readonly { date: string; amount: numbe
   if (from.endsWith('-01-01')) return 0;
   const start = new Date(from + 'T00:00:00Z');
   start.setUTCDate(start.getUTCDate() - 1);
-  return sumByDate(records, `${REGIME_TAX_YEAR}-01-01`, start.toISOString().slice(0, 10)).total;
+  return sumByDate(records, `${period.year}-01-01`, start.toISOString().slice(0, 10)).total;
 }
 
 export interface RegimeTaxInput {
@@ -109,21 +113,24 @@ const fmt = new Intl.NumberFormat('ru-RU', { minimumFractionDigits: 2, maximumFr
 export const formatMoney = (value: number) => fmt.format(value) + ' ₸';
 const bp = (percent: number) => BigInt(Math.round(percent * 100));
 const applyRate = (base: bigint, basisPoints: bigint) => roundedRatio(base * basisPoints, 10000n);
-const mrp = (count: number) => BigInt(count) * BigInt(MRP) * 100n;
 
 export function calculateRegimeTax(input: RegimeTaxInput): RegimeTaxResult {
   const { regime, entityType, period } = input;
   if (!entityType) throw new Error('Укажите организационно-правовую форму в настройках компании');
   if (periodKindFor(regime) !== period.kind) throw new Error('Период не соответствует налоговому режиму');
   periodBounds(period);
+  const year = period.year;
+  const mrpValue = taxYear(year).mrp;
+  const mrp = (count: number) => BigInt(count) * BigInt(mrpValue) * 100n;
   const isIp = entityType === 'ip';
   const income = cents(input.income);
   const before = cents(input.incomeBeforePeriod ?? 0);
-  const warnings: string[] = [];
+  const draft = draftYearWarning(year);
+  const warnings: string[] = draft ? [draft] : [];
   const rows: [string, string][] = [['Доход за период', formatMoney(money(income))]];
 
   if (regime === 'simplified') {
-    const { minRate, maxRate, baseRate, incomeLimitMrp } = REGIME_PARAMS_2026.simplified;
+    const { minRate, maxRate, baseRate, incomeLimitMrp } = REGIME_PARAMS.simplified;
     const rate = input.rate ?? baseRate;
     if (!Number.isFinite(rate) || rate < minRate || rate > maxRate || Math.abs(Math.round(rate * 100) - rate * 100) > 1e-9) {
       throw new Error(`Ставка по упрощённой декларации — от ${minRate}% до ${maxRate}%`);
@@ -139,8 +146,8 @@ export function calculateRegimeTax(input: RegimeTaxInput): RegimeTaxResult {
       rows: [...rows, ['Ставка', `${rate}%`], [isIp ? 'ИПН' : 'КПН', formatMoney(money(tax))]],
       form: '910.00',
       deadlines: half === 1
-        ? [['Сдать декларацию', '15.08.2026'], ['Уплатить налог', '25.08.2026']]
-        : [['Сдать декларацию', '15.02.2027'], ['Уплатить налог', '25.02.2027']],
+        ? [['Сдать декларацию', `15.08.${year}`], ['Уплатить налог', `25.08.${year}`]]
+        : [['Сдать декларацию', `15.02.${year + 1}`], ['Уплатить налог', `25.02.${year + 1}`]],
       warnings,
     };
   }
@@ -151,7 +158,7 @@ export function calculateRegimeTax(input: RegimeTaxInput): RegimeTaxResult {
     rows.push(['Расходы к вычету', formatMoney(money(expenses))], ['Налогооблагаемый доход', formatMoney(money(taxable))]);
     if (expenses > income) warnings.push(`Расходы превышают доход на ${formatMoney(money(expenses - income))}: налог не начисляется, убыток учитывается по правилам переноса убытков.`);
     if (isIp) {
-      const { ipnRate, ipnHighRate, ipnThresholdMrp } = REGIME_PARAMS_2026.general;
+      const { ipnRate, ipnHighRate, ipnThresholdMrp } = REGIME_PARAMS.general;
       const threshold = mrp(ipnThresholdMrp);
       const ordinary = taxable < threshold ? taxable : threshold;
       const tax = applyRate(ordinary, bp(ipnRate)) + applyRate(taxable - ordinary, bp(ipnHighRate));
@@ -160,7 +167,7 @@ export function calculateRegimeTax(input: RegimeTaxInput): RegimeTaxResult {
       rows.push(['ИПН', formatMoney(money(tax))]);
       return { taxName: 'ИПН', base: money(taxable), tax: money(tax), rateLabel: taxable > threshold ? `${ipnRate}% / ${ipnHighRate}%` : `${ipnRate}%`, rows, form: '220.00', deadlines: [], warnings };
     }
-    const { citRate } = REGIME_PARAMS_2026.general;
+    const { citRate } = REGIME_PARAMS.general;
     const tax = applyRate(taxable, bp(citRate));
     rows.push(['Ставка', `${citRate}%`], ['КПН', formatMoney(money(tax))]);
     return { taxName: 'КПН', base: money(taxable), tax: money(tax), rateLabel: `${citRate}%`, rows, form: '100.00', deadlines: [], warnings };
@@ -169,12 +176,12 @@ export function calculateRegimeTax(input: RegimeTaxInput): RegimeTaxResult {
   if (!isIp) throw new Error('Этот режим применяют только индивидуальные предприниматели');
 
   if (regime === 'mobile_app') {
-    const { socialRate, monthlyLimitMrp, yearlyLimitMrp } = REGIME_PARAMS_2026.mobileApp;
+    const { socialRate, monthlyLimitMrp, yearlyLimitMrp } = REGIME_PARAMS.mobileApp;
     const tax = applyRate(income, bp(socialRate));
     if (income > mrp(monthlyLimitMrp)) warnings.push(`Доход за месяц превысил ${monthlyLimitMrp} МРП (${formatMoney(money(mrp(monthlyLimitMrp)))}).`);
     if (before + income > mrp(yearlyLimitMrp)) warnings.push(`Доход с начала года превысил ${yearlyLimitMrp.toLocaleString('ru-RU')} МРП (${formatMoney(money(mrp(yearlyLimitMrp)))}).`);
     const month = period.kind === 'month' ? period.index : 12;
-    const due = month === 12 ? `25.01.${REGIME_TAX_YEAR + 1}` : `25.${pad(month + 1)}.${REGIME_TAX_YEAR}`;
+    const due = month === 12 ? `25.01.${year + 1}` : `25.${pad(month + 1)}.${year}`;
     return {
       taxName: 'Социальные платежи', base: money(income), tax: money(tax), rateLabel: `${socialRate}%`,
       rows: [...rows, ['ИПН', '0 ₸ (ставка 0%)'], [`Социальные платежи ${socialRate}%`, formatMoney(money(tax))]],
@@ -183,7 +190,7 @@ export function calculateRegimeTax(input: RegimeTaxInput): RegimeTaxResult {
   }
 
   // Farm regime: income from selling own agricultural produce and its processing.
-  const { ipnRate } = REGIME_PARAMS_2026.farm;
+  const { ipnRate } = REGIME_PARAMS.farm;
   const tax = applyRate(income, bp(ipnRate));
   return {
     taxName: 'ИПН', base: money(income), tax: money(tax), rateLabel: `${ipnRate}%`,

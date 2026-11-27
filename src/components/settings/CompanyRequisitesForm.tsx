@@ -5,10 +5,11 @@ import { useAuth } from '@/contexts/auth';
 import { useDemoMode } from '@/contexts/demo';
 import { errorMessage } from '@/lib/errors';
 import {
-  EMPTY_REQUISITES, ENTITY_TYPES, IP_ONLY_REGIMES, NO_VAT_REGIMES, TAX_REGIMES, VAT_RATE_2026, VAT_THRESHOLD_2026,
+  EMPTY_REQUISITES, ENTITY_TYPES, IP_ONLY_REGIMES, NO_VAT_REGIMES, TAX_REGIMES, VAT_RATE, vatThreshold,
   defaultKbe, normalizeRequisites, validateRequisites,
   type CompanyRequisites, type EntityType, type RequisitesErrors, type TaxRegime,
 } from '@/lib/companyRequisites';
+import { TAX_YEARS, defaultTaxYear } from '@/lib/taxYears';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -19,6 +20,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 type TextField = Exclude<keyof CompanyRequisites, 'entity_type' | 'tax_regime' | 'vat_payer'>;
 
 const money = new Intl.NumberFormat('ru-RU');
+const vatYear = defaultTaxYear();
 
 const CompanyRequisitesForm = () => {
   const { user, profile, refreshProfile } = useAuth();
@@ -146,8 +148,8 @@ const CompanyRequisitesForm = () => {
             {noVat && <p className="text-sm text-muted-foreground md:col-span-2">В этом режиме НДС не применяется: при переходе на СНР плательщика снимают с учёта по НДС.</p>}
             {form.vat_payer && field('vat_registration_date', 'Дата постановки на учёт по НДС', { type: 'date' })}
             <p className="text-sm text-muted-foreground md:col-span-2">
-              В 2026 году ставка НДС — {VAT_RATE_2026}%. Встать на учёт обязательно, если оборот за календарный год превысил
-              10 000 МРП ({money.format(VAT_THRESHOLD_2026)} ₸). Заявление подаётся в течение 5 рабочих дней со дня превышения.
+              В {vatYear} году ставка НДС — {VAT_RATE}%. Встать на учёт обязательно, если оборот за календарный год превысил
+              10 000 МРП ({money.format(vatThreshold(vatYear))} ₸{TAX_YEARS[vatYear].status === 'draft' ? ', МРП по проекту бюджета' : ''}). Заявление подаётся в течение 5 рабочих дней со дня превышения.
             </p>
             {errors.vat_payer && <p className="text-sm text-destructive md:col-span-2">{errors.vat_payer}</p>}
           </div>
