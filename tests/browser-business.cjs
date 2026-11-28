@@ -441,6 +441,80 @@ const B = '00000000-0000-4000-8000-000000000002';
     await page.getByTestId('esf-refresh').waitFor();
     console.log('PASS ESF sending: NCALayer keys, RAW signature, session through the proxy, registration number, read-only after');
 
+    // Goszakup: the proxy is a test double; the page loads contracts by the company BIN, imports one
+    // into contracts through the editor, searches open lots and checks a counterparty.
+    const gzRequests = [];
+    const gzContract = {id: 57113, contractNumber: 'ГЗ-7', contractNumberSys: '000140001536/260089/00', signDate: '2026-03-15 11:20:00', ecEndDate: '2026-12-31 00:00:00',
+      trdBuyId: 413120, trdBuyNumberAnno: '413120-1', trdBuyNameRu: 'Услуги по уборке помещений', customerBin: '201040000013', customerLegalAddress: 'г. Астана, пр. Женис, 11',
+      contractSum: 1000000, contractSumWnds: 1160000, faktSum: 500000, faktSumWnds: 580000, withNds: 1, refContractTypeId: 1,
+      Customer: {nameRu: 'ГУ «Министерство финансов»'}, RefContractStatus: {nameRu: 'Действует'}, RefSubjectType: {nameRu: 'Услуга'}, FaktTradeMethods: {nameRu: 'Запрос ценовых предложений'},
+      ContractPayment: [{id: 1, payDate: '2026-05-02', paySum: 580000}],
+      Acts: [{id: 7, numberAct: '1', aktDate: '2026-04-30', approveDate: '2026-05-01', isDeleted: 0, Place: [{amount: 580000, isDeleted: 0}]}]};
+    await page.route(projectUrl + '/goszakup', async route => {
+      const {op, variables} = JSON.parse(route.request().postData() ?? '{}');
+      gzRequests.push([op, variables, route.request().headers().authorization ?? '']);
+      const replies = {
+        contracts: {data: {Contract: [gzContract, {...gzContract, id: 57114, refContractTypeId: 2, parentId: 57113}]}},
+        ref: {items: [{id: 220, name_ru: 'Опубликован (прием заявок)'}, {id: 360, name_ru: 'Победитель'}]},
+        lots: variables.after ? {data: {Lots: [{id: 3, nameRu: 'Бумага А3', amount: 900}]}} : {data: {Lots: [
+          {id: 1, nameRu: 'Бумага офисная А4', descriptionRu: 'Бумага для принтера', amount: 125000, customerNameRu: 'КГУ «Школа № 5»', trdBuyId: 900, trdBuyNumberAnno: '900-1', plnPointKatoList: ['751110000'],
+            RefLotsStatus: {nameRu: 'Опубликован (прием заявок)'}, TrdBuy: {endDate: '2026-12-05 18:00:00', RefTradeMethods: {nameRu: 'Запрос ценовых предложений'}}},
+          {id: 2, nameRu: 'Бумага для заметок', amount: 3000}]}, extensions: {pageInfo: {hasNextPage: true, lastId: 2}}},
+        counterparty: {data: {byBin: [{pid: 8097, bin: '201040000013', nameRu: 'ГУ «Министерство финансов»', typeSupplier: 1, supplier: 1, customer: 1, regdate: '2018-01-03 09:06:17', Address: [{address: 'г. Астана, пр. Женис, 11'}]}], byIin: [],
+          Rnu: [{id: 4, supplierBiin: '201040000013', startDate: '2026-01-10', endDate: '2028-01-10'}]}},
+      };
+      await route.fulfill({status: 200, contentType: 'application/json', body: JSON.stringify(replies[op] ?? {error: 'unknown'})});
+    });
+    await open('/goszakup');
+    const gzTable = page.getByTestId('gz-contracts');
+    await gzTable.getByText('ГУ «Министерство финансов»', {exact: true}).waitFor();
+    assert.deepEqual(gzRequests[0].slice(0, 2), ['contracts', {biin: '971240001315'}]);
+    assert.ok(gzRequests[0][2].startsWith('Bearer '), 'the proxy gets the app access token');
+    assert.equal(await gzTable.getByRole('row').count(), 2, 'additional agreements are not listed as contracts');
+    assert.equal((await page.getByTestId('gz-Осталось получить').innerText()).replace(/\s/g, ' '), '580 000 ₸');
+    await gzTable.getByText('Акты (1), платежи (1), доп. соглашения (1)', {exact: true}).click();
+    await gzTable.getByText('№ 1 от 30.04.2026 · 580 000 ₸ · утверждён 01.05.2026', {exact: true}).waitFor();
+    if (process.env.SCREENSHOTS_DIR) await page.screenshot({path: path.join(process.env.SCREENSHOTS_DIR, 'goszakup-contracts.png'), fullPage: true});
+    await page.getByTestId('gz-import-57113').click();
+    await page.getByRole('heading', {name: 'Новый договор', exact: true}).waitFor();
+    assert.equal(await page.getByLabel('Предмет договора', {exact: true}).inputValue(), 'Услуги по уборке помещений');
+    await page.locator('#contract-counterpartySigner').fill('Сериков Арман Болатович');
+    await page.getByRole('button', {name: 'Создать договор', exact: true}).click();
+    await page.getByRole('heading', {name: 'Договор № ГЗ-7', exact: true}).waitFor();
+    const imported = (await records('contracts')).find(c => c.number === 'ГЗ-7');
+    assert.deepEqual([imported.direction, imported.status, imported.type, imported.counterpartyBinIin, imported.amount, imported.vatRate, imported.vatAmount, imported.date, imported.endDate],
+      ['sale', 'active', 'services', '201040000013', 1160000, '16', 160000, '2026-03-15', '2026-12-31']);
+    assert.match(imported.notes, /системный № 000140001536\/260089\/00/);
+    await open('/goszakup');
+    await gzTable.getByRole('link', {name: 'Открыть в договорах', exact: true}).waitFor();
+    assert.equal(await page.getByTestId('gz-import-57113').count(), 0, 'an imported contract is not offered again');
+
+    await page.getByRole('tab', {name: 'Поиск закупок', exact: true}).click();
+    await page.getByLabel('Что ищем', {exact: true}).fill('бумага');
+    await page.getByTestId('gz-search').click();
+    const lots = page.getByTestId('gz-lots');
+    await lots.getByText('Бумага офисная А4', {exact: true}).waitFor();
+    await lots.getByText('Приём заявок до 05.12.2026 18:00', {exact: true}).waitFor();
+    await lots.getByText('Алматы', {exact: true}).waitFor();
+    assert.equal(await lots.getByRole('link', {name: /Объявление № 900-1/}).getAttribute('href'), 'https://goszakup.gov.kz/ru/announce/index/900');
+    await page.getByTestId('gz-more').click();
+    await lots.getByText('Бумага А3', {exact: true}).waitFor();
+    if (process.env.SCREENSHOTS_DIR) await page.screenshot({path: path.join(process.env.SCREENSHOTS_DIR, 'goszakup-lots.png'), fullPage: true});
+    assert.deepEqual(gzRequests.filter(r => r[0] === 'lots').map(r => r[1]), [{text: 'бумага', statuses: [220]}, {text: 'бумага', statuses: [220], after: 2}]);
+    assert.equal(await page.getByTestId('gz-more').count(), 0);
+
+    await page.getByRole('tab', {name: 'Проверка контрагента', exact: true}).click();
+    await page.getByLabel('БИН/ИИН контрагента', {exact: true}).fill('201040000014');
+    await page.getByText('Неверная контрольная цифра БИН/ИИН').waitFor();
+    assert.equal(await page.getByTestId('gz-check').isDisabled(), true);
+    await page.getByLabel('БИН/ИИН контрагента', {exact: true}).fill('201040000013');
+    await page.getByTestId('gz-check').click();
+    await page.getByTestId('gz-check-result').getByText('ГУ «Министерство финансов»', {exact: true}).waitFor();
+    await page.getByTestId('gz-rnu').getByText('Включён в реестр недобросовестных поставщиков').waitFor();
+    await page.getByTestId('gz-rnu').getByText('с 10.01.2026 по 10.01.2028', {exact: true}).waitFor();
+    if (process.env.SCREENSHOTS_DIR) await page.screenshot({path: path.join(process.env.SCREENSHOTS_DIR, 'goszakup-check.png'), fullPage: true});
+    console.log('PASS goszakup: contracts by company BIN through the proxy, import into contracts, open lot search with paging, counterparty and RNU check');
+
     await open('/employees'); await page.getByRole('button', {name:'Добавить сотрудника', exact:true}).click();
     await dialog.getByLabel('ФИО', {exact:true}).fill('Тестовый Сотрудник');
     await dialog.getByLabel('Должность', {exact:true}).fill('Бухгалтер');

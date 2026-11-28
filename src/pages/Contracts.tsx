@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { AlertTriangle, Plus, Search } from 'lucide-react';
 import PageContainer from '@/components/layout/PageContainer';
@@ -26,6 +26,7 @@ const STATUS_VARIANT: Record<ContractStatus, 'default' | 'secondary' | 'outline'
 const Contracts = () => {
   const { id } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
   const { profile } = useAuth();
   const [contracts, saveContracts, query] = useCollection<Contract>('contracts');
   const [sales, , salesQuery] = useCollection<Sale>('sales');
@@ -69,6 +70,7 @@ const Contracts = () => {
           : failed ? <p role="alert">Не удалось загрузить данные. <Button variant="outline" onClick={retry}>Повторить</Button></p>
           : !isNew && !contract ? <p role="alert">Договор не найден.</p>
           : <NewOrExisting key={contract ? contract.id + contract.updatedAt : 'new'} contract={contract ?? null} contracts={contracts}
+              draft={isNew ? draftFromState(location.state) : null}
               company={company} operations={operations} onSave={save} onDelete={remove} />}
       </PageContainer>
     );
@@ -151,12 +153,18 @@ const Contracts = () => {
   );
 };
 
-function NewOrExisting({ contract, contracts, company, ...rest }: {
-  contract: Contract | null; contracts: Contract[]; company: ContractRequisites;
+/** A prefilled new contract passed in navigation state, e.g. from the goszakup page. */
+function draftFromState(state: unknown): Contract | null {
+  const draft = state && typeof state === 'object' ? (state as { draft?: unknown }).draft : null;
+  return draft && typeof draft === 'object' && typeof (draft as Contract).number === 'string' ? draft as Contract : null;
+}
+
+function NewOrExisting({ contract, contracts, company, draft, ...rest }: {
+  contract: Contract | null; contracts: Contract[]; company: ContractRequisites; draft: Contract | null;
   operations: { sale: LinkedOperation[]; purchase: LinkedOperation[] };
   onSave: (c: Contract) => Promise<boolean>; onDelete: () => Promise<void>;
 }) {
-  const [initial] = useState(() => contract ?? newContract({ company, existing: contracts }));
+  const [initial] = useState(() => contract ?? (draft ? { ...draft, id: crypto.randomUUID() } : newContract({ company, existing: contracts })));
   return <ContractEditor contract={initial} isNew={!contract} company={company} {...rest} />;
 }
 

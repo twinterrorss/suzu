@@ -51,8 +51,11 @@ www.{$APP_HOST} {
     handle @api {
         reverse_proxy 127.0.0.1:8000
     }
-    # IS ESF SOAP proxy (scripts/esf-proxy.mjs, deploy/esf-proxy.service).
+    # IS ESF SOAP and goszakup open data proxy (scripts/esf-proxy.mjs, deploy/esf-proxy.service).
     handle /esf/* {
+        reverse_proxy 127.0.0.1:8787
+    }
+    handle /goszakup {
         reverse_proxy 127.0.0.1:8787
     }
     handle {

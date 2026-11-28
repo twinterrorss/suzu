@@ -11,7 +11,7 @@ const path=require('node:path');
  page.on('pageerror',error=>{errors.push(error.message);console.error('BROWSER ERROR',error.message);});
  page.on('response',response=>{if(response.url().startsWith(APP_URL)&&response.status()>=400)badResponses.push(response.status()+' '+response.url());});
  const blocked = await installMockNetwork(context,route=>{apiRequests.push(route.request().url());return route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({message:'No live backend in browser smoke test'})});});
- const routes=['dashboard','sales','expenses','transactions','invoices','clients','reports','employees','payroll','taxes','kazakhstan-tax','chart-of-accounts','settings','categories','tmz','inventory','power-of-attorney','declarations','contracts','esf'];
+ const routes=['dashboard','sales','expenses','transactions','invoices','clients','reports','employees','payroll','taxes','kazakhstan-tax','chart-of-accounts','settings','categories','tmz','inventory','power-of-attorney','declarations','contracts','esf','goszakup'];
  try{
    await page.goto(APP_URL, {waitUntil:'domcontentloaded'});
    await page.getByRole('heading', {name:'Бухгалтерское приложение',exact:true}).waitFor();
