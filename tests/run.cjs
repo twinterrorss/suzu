@@ -15,5 +15,6 @@ require('./esf-api.cjs');
 require('./esf-proxy.cjs');
 require('./goszakup.cjs');
 require('./goszakup-proxy.cjs');
+require('./assistant.cjs');
 require('./contracts.cjs');
 require('./ops.cjs');

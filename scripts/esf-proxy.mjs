@@ -5,14 +5,20 @@
 //     are signed in the browser with NCALayer, keys and passwords never reach the server.
 //   POST /goszakup {op, variables} — goszakup open data (stage 7, scripts/goszakup-proxy.mjs): fixed
 //     read-only queries with the operator's Ministry of Finance token, which stays on the server.
+//   GET/POST /assistant — AI assistant over the help center (scripts/assistant-proxy.mjs): any
+//     OpenAI-compatible model chosen by the operator, key on the server, daily limits per user.
 // Both need Authorization: Bearer <Supabase access token>; bodies are not logged.
 // Configuration (environment): ESF_PROXY_PORT (8787), ESF_PROXY_HOST (127.0.0.1),
 //   ALLOWED_ORIGIN (https://suzu.kz), SUPABASE_URL (http://127.0.0.1:8000), SUPABASE_ANON_KEY,
-//   ESF_PROD_URL, ESF_TEST_URL, GOSZAKUP_TOKEN, GOSZAKUP_URL.
+//   ESF_PROD_URL, ESF_TEST_URL, GOSZAKUP_TOKEN, GOSZAKUP_URL, ASSISTANT_BASE_URL, ASSISTANT_API_KEY,
+//   ASSISTANT_MODEL, ASSISTANT_DAILY_LIMIT (30), ASSISTANT_GLOBAL_DAILY_LIMIT (1000),
+//   ASSISTANT_MAX_TOKENS (1200), ASSISTANT_KNOWLEDGE_URL (https://suzu.kz/help-knowledge.json) or
+//   ASSISTANT_KNOWLEDGE_FILE (/srv/accounting-app/dist/help-knowledge.json).
 import http from 'node:http';
 import { createHash } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { createGoszakup, GOSZAKUP_OPERATIONS } from './goszakup-proxy.mjs';
+import { createAssistant } from './assistant-proxy.mjs';
 
 export const OPERATIONS = {
   AuthService: ['createAuthTicketRequest'],
@@ -41,6 +47,7 @@ export function createProxy(options = {}) {
   const timeoutMs = options.timeoutMs ?? 90_000;
   const limit = options.rateLimit ?? { requests: 120, windowMs: 10 * 60_000 };
   const goszakup = createGoszakup({ token: options.goszakupToken, url: options.goszakupUrl, fetch: fetchImpl, now, timeoutMs: Math.min(timeoutMs, 60_000) });
+  const assistant = createAssistant({ ...options.assistant, fetch: fetchImpl, now });
   const tokenCache = new Map(); // sha256(token) → { userId, until }
   const hits = new Map(); // userId → timestamps
 
@@ -70,7 +77,7 @@ export function createProxy(options = {}) {
     const started = now();
     const origin = req.headers.origin;
     const cors = origin === allowedOrigin ? {
-      'Access-Control-Allow-Origin': allowedOrigin, 'Access-Control-Allow-Methods': 'POST, OPTIONS',
+      'Access-Control-Allow-Origin': allowedOrigin, 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
       'Access-Control-Allow-Headers': 'authorization, content-type', 'Access-Control-Max-Age': '600', Vary: 'Origin',
     } : { Vary: 'Origin' };
     const send = (status, body, type = 'text/plain; charset=utf-8') => {
@@ -79,17 +86,18 @@ export function createProxy(options = {}) {
     };
     const path = (req.url ?? '').split('?')[0];
     const isGoszakup = path === '/goszakup';
+    const isAssistant = path === '/assistant';
     const match = /^\/esf\/(prod|test)\/([A-Za-z]+)$/.exec(path);
-    if (req.method === 'OPTIONS') { send((match || isGoszakup) && origin === allowedOrigin ? 204 : 403, ''); return; }
-    if (!isGoszakup && (!match || !(match[2] in OPERATIONS))) { send(404, 'Not found'); return; }
-    if (req.method !== 'POST') { send(405, 'Method not allowed'); return; }
+    if (req.method === 'OPTIONS') { send((match || isGoszakup || isAssistant) && origin === allowedOrigin ? 204 : 403, ''); return; }
+    if (!isGoszakup && !isAssistant && (!match || !(match[2] in OPERATIONS))) { send(404, 'Not found'); return; }
+    if (req.method !== 'POST' && !(isAssistant && req.method === 'GET')) { send(405, 'Method not allowed'); return; }
     if (origin !== undefined && origin !== allowedOrigin) { send(403, 'Origin not allowed'); return; }
     const token = /^Bearer (\S+)$/.exec(req.headers.authorization ?? '')?.[1];
     const userId = token ? await verifyUser(token) : null;
     if (!userId) { send(401, 'Unauthorized'); return; }
     if (!allowed(userId)) { send(429, 'Too many requests'); return; }
 
-    const maxBody = isGoszakup ? 16 * 1024 : MAX_BODY;
+    const maxBody = isGoszakup ? 16 * 1024 : isAssistant ? 64 * 1024 : MAX_BODY;
     const chunks = []; let size = 0;
     try {
       for await (const chunk of req) {
@@ -99,6 +107,14 @@ export function createProxy(options = {}) {
       }
     } catch { send(400, 'Bad request'); return; }
     const body = Buffer.concat(chunks).toString('utf8');
+    if (isAssistant) {
+      // The browser may close the chat mid-answer: stop paying for tokens nobody reads.
+      const closed = new AbortController();
+      res.on('close', () => { if (!res.writableFinished) closed.abort(); });
+      const result = await assistant({ method: req.method, body, userId, res, headers: cors, signal: closed.signal });
+      log({ time: new Date(started).toISOString(), user: userId, service: 'assistant', method: req.method, ...result, ms: now() - started });
+      return;
+    }
     if (isGoszakup) {
       const result = await goszakup(body);
       send(result.status, result.body, 'application/json; charset=utf-8');
@@ -131,9 +147,16 @@ export function createProxy(options = {}) {
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+  const positive = value => { const n = Number(value); return value && Number.isSafeInteger(n) && n > 0 ? n : undefined; };
   const handle = createProxy({
     allowedOrigin: process.env.ALLOWED_ORIGIN, supabaseUrl: process.env.SUPABASE_URL, anonKey: process.env.SUPABASE_ANON_KEY,
     goszakupToken: process.env.GOSZAKUP_TOKEN, goszakupUrl: process.env.GOSZAKUP_URL,
+    assistant: {
+      baseUrl: process.env.ASSISTANT_BASE_URL, apiKey: process.env.ASSISTANT_API_KEY, model: process.env.ASSISTANT_MODEL,
+      dailyLimit: positive(process.env.ASSISTANT_DAILY_LIMIT), globalDailyLimit: positive(process.env.ASSISTANT_GLOBAL_DAILY_LIMIT),
+      maxTokens: positive(process.env.ASSISTANT_MAX_TOKENS), knowledgeFile: process.env.ASSISTANT_KNOWLEDGE_FILE || undefined,
+      knowledgeUrl: process.env.ASSISTANT_KNOWLEDGE_URL || undefined,
+    },
     upstreams: { ...(process.env.ESF_PROD_URL ? { prod: process.env.ESF_PROD_URL } : {}), ...(process.env.ESF_TEST_URL ? { test: process.env.ESF_TEST_URL } : {}) },
   });
   const port = Number(process.env.ESF_PROXY_PORT ?? 8787), host = process.env.ESF_PROXY_HOST ?? '127.0.0.1';

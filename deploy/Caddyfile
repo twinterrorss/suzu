@@ -58,6 +58,12 @@ www.{$APP_HOST} {
     handle /goszakup {
         reverse_proxy 127.0.0.1:8787
     }
+    # AI assistant: answers stream as text/event-stream, so pass every chunk through at once.
+    handle /assistant {
+        reverse_proxy 127.0.0.1:8787 {
+            flush_interval -1
+        }
+    }
     handle {
         respond "Not found" 404
     }

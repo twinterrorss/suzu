@@ -25,6 +25,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Menu,
+  LifeBuoy,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
@@ -50,6 +51,7 @@ const menuItems = [
   { name: 'Инвентарь', href: '/inventory', icon: Briefcase },
   { name: 'Доверенности', href: '/power-of-attorney', icon: FileCheck },
   { name: 'Настройки', href: '/settings', icon: Settings },
+  { name: 'Справка', href: '/help', icon: LifeBuoy },
 ];
 
 const Sidebar = ({isCollapsed,onToggleCollapsed}:{isCollapsed:boolean;onToggleCollapsed:()=>void}) => {
@@ -114,7 +116,7 @@ const Sidebar = ({isCollapsed,onToggleCollapsed}:{isCollapsed:boolean;onToggleCo
           <div className="space-y-1">
             {menuItems.map((item) => {
               const Icon = item.icon;
-              const isActive = location.pathname === item.href;
+              const isActive = location.pathname === item.href || (item.href === '/help' && location.pathname.startsWith('/help/'));
 
               return (
                 <Link

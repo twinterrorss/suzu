@@ -1,6 +1,17 @@
-import { defineConfig } from "vite";
+import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react-swc";
+import fs from "fs";
 import path from "path";
+
+// The AI assistant proxy (scripts/assistant-proxy.mjs) reads the help center from the published
+// dist, so a frontend release updates what the assistant knows.
+const helpKnowledge = (): Plugin => ({
+  name: "help-knowledge",
+  apply: "build",
+  generateBundle() {
+    this.emitFile({ type: "asset", fileName: "help-knowledge.json", source: fs.readFileSync(path.resolve(__dirname, "src/content/help.json"), "utf8") });
+  },
+});
 
 // https://vitejs.dev/config/
 export default defineConfig({
@@ -10,7 +21,7 @@ export default defineConfig({
     watch: { ignored: ['**/.local/**'] },
   },
   optimizeDeps: { entries: ['./index.html'] },
-  plugins: [react()],
+  plugins: [react(), helpKnowledge()],
   build: {
     rollupOptions: {
       output: {
