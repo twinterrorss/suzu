@@ -29,7 +29,7 @@ test('help: unique ids, filled articles and routes that exist in the app', () =>
   const sidebar = fs.readFileSync(path.join(root, 'src/components/layout/Sidebar.tsx'), 'utf8');
   const routed = new Set(H.HELP_ARTICLES.map(a => a.route));
   for (const [, href] of sidebar.matchAll(/href: '([^']+)'/g)) {
-    if (href === '/help' || href === '/taxes' || href === '/tmz') continue; // aliases of /kazakhstan-tax and /inventory
+    if (href === '/help') continue;
     assert.ok(routed.has(href), `no help article for ${href}`);
   }
   assert.equal(H.findArticle('esf').category.id, 'documents');

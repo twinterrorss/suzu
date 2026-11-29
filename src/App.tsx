@@ -3,7 +3,7 @@ import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Routes, Route } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { AuthProvider } from "@/contexts/AuthContext";
 import { DemoModeProvider } from "@/contexts/DemoModeContext";
 import ProtectedRoute from "@/components/auth/ProtectedRoute";
@@ -20,10 +20,8 @@ const Clients = lazy(() => import("./pages/Clients"));
 const Reports = lazy(() => import("./pages/Reports"));
 const Employees = lazy(() => import("./pages/Employees"));
 const Payroll = lazy(() => import("./pages/Payroll"));
-const Taxes = lazy(() => import("./pages/Taxes"));
 const Settings = lazy(() => import("./pages/Settings"));
 const Categories = lazy(() => import("./pages/Categories"));
-const TMZ = lazy(() => import("./pages/TMZ"));
 const Inventory = lazy(() => import("./pages/Inventory"));
 const PowerOfAttorney = lazy(() => import("./pages/PowerOfAttorney"));
 const SignIn = lazy(() => import("./pages/SignIn"));
@@ -74,7 +72,7 @@ function App() {
                 <Route path="/reports" element={<ProtectedRoute><Reports /></ProtectedRoute>} />
                 <Route path="/employees" element={<ProtectedRoute><Employees /></ProtectedRoute>} />
                 <Route path="/payroll" element={<ProtectedRoute><Payroll /></ProtectedRoute>} />
-                <Route path="/taxes" element={<ProtectedRoute><Taxes /></ProtectedRoute>} />
+                <Route path="/taxes" element={<Navigate to="/kazakhstan-tax" replace />} />
                 <Route path="/kazakhstan-tax" element={<ProtectedRoute><KazakhstanTax /></ProtectedRoute>} />
                 <Route path="/declarations" element={<ProtectedRoute><Declarations /></ProtectedRoute>} />
                 <Route path="/declarations/:id" element={<ProtectedRoute><Declarations /></ProtectedRoute>} />
@@ -86,7 +84,7 @@ function App() {
                 <Route path="/chart-of-accounts" element={<ProtectedRoute><ChartOfAccounts /></ProtectedRoute>} />
                 <Route path="/settings" element={<ProtectedRoute><Settings /></ProtectedRoute>} />
                 <Route path="/categories" element={<ProtectedRoute><Categories /></ProtectedRoute>} />
-                <Route path="/tmz" element={<ProtectedRoute><TMZ /></ProtectedRoute>} />
+                <Route path="/tmz" element={<Navigate to="/inventory" replace />} />
                 <Route path="/inventory" element={<ProtectedRoute><Inventory /></ProtectedRoute>} />
                 <Route path="/power-of-attorney" element={<ProtectedRoute><PowerOfAttorney /></ProtectedRoute>} />
                 

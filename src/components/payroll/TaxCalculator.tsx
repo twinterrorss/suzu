@@ -27,7 +27,7 @@ const TaxCalculator: React.FC<TaxCalculatorProps> = ({
   return (
     <div className="space-y-4 lg:space-y-6">
       <div className="bg-gray-50 p-3 lg:p-4 rounded-md">
-        <h3 className="font-medium mb-3 text-sm lg:text-base">Калькулятор зарплаты — 2026</h3><p className="text-xs mb-3">Резидент без льгот; базовый вычет 30 МРП; доход с начала года до этого месяца — 0. Для иных параметров используйте раздел «Налоги КЗ».</p>
+        <h3 className="font-medium mb-3 text-sm lg:text-base">Калькулятор зарплаты — 2026</h3><p className="text-xs mb-3">Резидент без льгот; базовый вычет 30 МРП; доход с начала года до этого месяца — 0. Для иных параметров используйте раздел «Налоги».</p>
         <div className="space-y-3 lg:space-y-4">
           <div>
             <Label htmlFor="grossSalary" className="text-sm lg:text-base">Начисленная зарплата (тенге)</Label>
