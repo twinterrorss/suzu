@@ -25,6 +25,7 @@ import {
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import HelpLink from './HelpLink';
+import Logo from './Logo';
 
 const menuItems = [
   { name: 'Дашборд', href: '/dashboard', icon: BarChart3 },
@@ -90,6 +91,7 @@ const Sidebar = ({isCollapsed,onToggleCollapsed}:{isCollapsed:boolean;onToggleCo
         {/* Header */}
         <div className={cn("h-16 box-content shrink-0 px-4 pl-16 md:pl-4 border-b border-gray-200 flex items-center justify-between", isCollapsed && "md:flex-col md:justify-center md:gap-0.5 md:px-0")}>
           <div className="flex items-center gap-2">
+            <Logo className={cn(isCollapsed && "md:hidden")} />
             <h2 className={cn("text-lg font-semibold text-gray-800",isCollapsed&&"md:hidden")}>Suzu</h2>
             <HelpLink iconOnly={isCollapsed} onClick={() => setIsMobileOpen(false)} />
           </div>

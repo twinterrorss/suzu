@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, Bot, ExternalLink, Search } from 'lucide-react';
+import Logo from '@/components/layout/Logo';
 import PageContainer from '@/components/layout/PageContainer';
 import { OPEN_ASSISTANT_EVENT } from '@/components/assistant/events';
 import { Button } from '@/components/ui/button';
@@ -19,7 +20,7 @@ function HelpLayout({ children }: { children: ReactNode }) {
   return <div className="min-h-screen bg-gray-50">
     <header className="border-b bg-background">
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4">
-        <Link to="/" className="text-xl font-semibold">Suzu</Link>
+        <Link to="/" className="flex items-center gap-2 text-xl font-semibold"><Logo />Suzu</Link>
         <nav className="flex items-center gap-2">
           <Button asChild variant="ghost" size="sm"><Link to="/signin">Войти</Link></Button>
           <Button asChild size="sm"><Link to="/signup">Создать аккаунт</Link></Button>
