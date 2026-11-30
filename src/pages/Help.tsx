@@ -60,7 +60,7 @@ function ArticleView({ article }: { article: NonNullable<ReturnType<typeof findA
     <div className="rounded-lg border bg-background p-5 sm:p-6"><ArticleBody article={article} /></div>
     <div className="flex flex-wrap gap-2">
       {article.route && <Button asChild><Link to={article.route}><ExternalLink className="h-4 w-4" />Открыть раздел</Link></Button>}
-      <Button variant="outline" onClick={() => askAssistant(`${article.title}: `)}><Bot className="h-4 w-4" />Спросить помощника</Button>
+      <Button variant="outline" onClick={() => askAssistant(`${article.title}: `)}><Bot className="h-4 w-4" />Спросить ИИ чат</Button>
     </div>
     {siblings.length > 0 && <section className="space-y-2">
       <h2 className="text-lg font-semibold">Ещё в разделе «{article.category.title}»</h2>
@@ -115,7 +115,7 @@ export default function Help() {
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
               <Input value={query} onChange={event => setQuery(event.target.value)} placeholder="Поиск по статьям, например «НДС» или «декларация 910»" aria-label="Поиск по статьям" className="pl-9" />
             </div>
-            <Button variant="outline" onClick={() => askAssistant(query.trim() || undefined)}><Bot className="h-4 w-4" />Спросить ИИ-помощника</Button>
+            <Button variant="outline" onClick={() => askAssistant(query.trim() || undefined)}><Bot className="h-4 w-4" />Спросить ИИ чат</Button>
           </div>
         </div>
 
@@ -123,7 +123,7 @@ export default function Help() {
           <h2 className="text-lg font-semibold">{results.length ? `Найдено: ${results.length}` : 'Ничего не найдено'}</h2>
           {results.length
             ? <div className="rounded-lg border bg-background p-2">{results.map(a => <ArticleLink key={a.id} article={a} />)}</div>
-            : <p className="text-muted-foreground">Попробуйте другое слово или <button type="button" className="text-primary underline" onClick={() => askAssistant(query.trim())}>спросите ИИ-помощника</button>.</p>}
+            : <p className="text-muted-foreground">Попробуйте другое слово или <button type="button" className="text-primary underline" onClick={() => askAssistant(query.trim())}>спросите ИИ чат</button>.</p>}
         </section>
           : article ? <ArticleView article={article} />
           : <>

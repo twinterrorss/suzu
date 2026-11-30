@@ -71,7 +71,7 @@ function routeTitles(help) {
 
 export function systemPrompt(help, page) {
   const lines = [
-    'Ты — ИИ-помощник Suzu, бесплатного бухгалтерского веб-приложения для компаний и ИП Казахстана.',
+    'Ты — ИИ чат Suzu, бесплатного бухгалтерского веб-приложения для компаний и ИП Казахстана.',
     'Ты объясняешь, что умеет Suzu и как в нём сделать нужное, и отвечаешь на общие вопросы об учёте и налогах Казахстана.',
     '',
     'Правила:',
@@ -219,7 +219,7 @@ export function createAssistant(options = {}) {
     };
     const remaining = () => Math.max(0, dailyLimit - used(userId));
     if (method === 'GET') return json(200, { configured, limit: dailyLimit, remaining: remaining() });
-    if (!configured) return json(503, { error: 'ИИ-помощник ещё не настроен.' });
+    if (!configured) return json(503, { error: 'ИИ чат ещё не настроен.' });
 
     let request;
     try { request = parseRequest(body); } catch (error) {
@@ -227,10 +227,10 @@ export function createAssistant(options = {}) {
       throw error;
     }
     const help = await loadHelp().catch(() => null);
-    if (!help) return { ...json(503, { error: 'Статьи для помощника недоступны. Попробуйте позже.' }), reason: 'knowledge' };
+    if (!help) return { ...json(503, { error: 'Статьи для ИИ чата недоступны. Попробуйте позже.' }), reason: 'knowledge' };
     const denied = take(userId);
-    if (denied === 'user') return json(429, { error: `Дневной лимит — ${dailyLimit} сообщений. Помощник снова будет доступен завтра.`, remaining: 0 });
-    if (denied === 'global') return { ...json(429, { error: 'Помощник сегодня перегружен. Попробуйте завтра.', remaining: remaining() }), reason: 'global-limit' };
+    if (denied === 'user') return json(429, { error: `Дневной лимит — ${dailyLimit} сообщений. ИИ чат снова будет доступен завтра.`, remaining: 0 });
+    if (denied === 'global') return { ...json(429, { error: 'ИИ чат сегодня перегружен. Попробуйте завтра.', remaining: remaining() }), reason: 'global-limit' };
 
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -285,7 +285,7 @@ export function createAssistant(options = {}) {
     } finally {
       clearTimeout(timer);
       signal?.removeEventListener('abort', abort);
-      if (!started && !res.headersSent) json(500, { error: 'Ошибка помощника' });
+      if (!started && !res.headersSent) json(500, { error: 'Ошибка ИИ чата' });
     }
   };
 }

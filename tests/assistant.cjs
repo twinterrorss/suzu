@@ -172,7 +172,7 @@ test('assistant route: daily limit per user resets at Almaty midnight; failures 
     assert.equal((await p.ask()).status, 200); await p.ask();
     const over = await p.ask();
     assert.equal(over.status, 429);
-    assert.deepEqual(await over.json(), {error:'Дневной лимит — 2 сообщений. Помощник снова будет доступен завтра.', remaining:0});
+    assert.deepEqual(await over.json(), {error:'Дневной лимит — 2 сообщений. ИИ чат снова будет доступен завтра.', remaining:0});
     assert.equal((await p.ask('a', {token:'other'})).status, 200); // another user has their own limit
     p.tick(7 * 3600_000); // 12:00 UTC + 7h = 00:00 next day in Almaty
     assert.equal((await p.ask()).status, 200);

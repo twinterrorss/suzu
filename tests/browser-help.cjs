@@ -26,8 +26,8 @@ const { APP_URL, projectUrl, browserOptions, installMockNetwork, seedSession } =
       assert.equal(new URL(page.url()).pathname, '/help/esf');
       await page.getByText('Скачать XML для ИС ЭСФ', { exact: false }).first().waitFor();
       if (process.env.SCREENSHOTS_DIR) await page.screenshot({ path: path.join(process.env.SCREENSHOTS_DIR, 'help-article.png'), fullPage: true });
-      await page.getByRole('button', { name: 'Открыть ИИ-помощника', exact: true }).click();
-      await page.getByRole('dialog', { name: 'ИИ-помощник' }).getByText('ИИ-помощник доступен после входа в аккаунт.').waitFor();
+      await page.getByRole('button', { name: 'Открыть ИИ чат', exact: true }).click();
+      await page.getByRole('dialog', { name: 'ИИ чат' }).getByText('ИИ чат доступен после входа в аккаунт.').waitFor();
       await page.setViewportSize({ width: 390, height: 844 });
       await page.goto(APP_URL + '/help', { waitUntil: 'domcontentloaded' });
       await page.getByRole('heading', { name: 'Центр помощи', exact: true }).waitFor();
@@ -55,7 +55,7 @@ const { APP_URL, projectUrl, browserOptions, installMockNetwork, seedSession } =
       assert.ok((request.headers().authorization ?? '').startsWith('Bearer '), 'the proxy gets the app access token');
       if (request.method() === 'GET') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ configured: true, limit: 30, remaining }) });
       asked.push(request.postDataJSON());
-      if (mode === 'limit') return route.fulfill({ status: 429, contentType: 'application/json', body: JSON.stringify({ error: 'Дневной лимит — 30 сообщений. Помощник снова будет доступен завтра.', remaining: 0 }) });
+      if (mode === 'limit') return route.fulfill({ status: 429, contentType: 'application/json', body: JSON.stringify({ error: 'Дневной лимит — 30 сообщений. ИИ чат снова будет доступен завтра.', remaining: 0 }) });
       remaining -= 1;
       const events = [{ delta: 'Откройте раздел ' }, { delta: '[ЭСФ](/esf) и нажмите **«Новый ЭСФ»**.\n\n1. Заполните получателя\n2. Скачайте XML' }, { done: true, remaining }];
       return route.fulfill({ status: 200, contentType: 'text/event-stream', body: events.map(e => `data: ${JSON.stringify(e)}\n\n`).join('') });
@@ -88,8 +88,8 @@ const { APP_URL, projectUrl, browserOptions, installMockNetwork, seedSession } =
     await page.goto(APP_URL + '/help', { waitUntil: 'domcontentloaded' });
     assert.equal(await page.getByRole('link', { name: 'Помощь', exact: true }).getAttribute('class').then(c => c.includes('bg-blue-50')), true, 'the header help link is active');
 
-    await page.getByRole('button', { name: 'Открыть ИИ-помощника', exact: true }).click();
-    const chat = page.getByRole('dialog', { name: 'ИИ-помощник' });
+    await page.getByRole('button', { name: 'Открыть ИИ чат', exact: true }).click();
+    const chat = page.getByRole('dialog', { name: 'ИИ чат' });
     await chat.getByText('Осталось сегодня: 30 из 30').waitFor();
     await chat.getByRole('button', { name: 'Как выписать ЭСФ по продаже?', exact: true }).click();
     await chat.getByText('«Новый ЭСФ»', { exact: true }).waitFor();
@@ -101,26 +101,26 @@ const { APP_URL, projectUrl, browserOptions, installMockNetwork, seedSession } =
     await page.getByRole('heading', { name: 'Электронные счета-фактуры', exact: true }).waitFor();
 
     // The conversation continues with history and survives navigation within the tab.
-    await chat.getByLabel('Вопрос помощнику', { exact: true }).fill('А что дальше?');
-    await chat.getByLabel('Вопрос помощнику', { exact: true }).press('Enter');
+    await chat.getByLabel('Вопрос в ИИ чат', { exact: true }).fill('А что дальше?');
+    await chat.getByLabel('Вопрос в ИИ чат', { exact: true }).press('Enter');
     await chat.getByText('Осталось сегодня: 28 из 30').waitFor();
     assert.deepEqual(asked[1].messages.map(m => m.role), ['user', 'assistant', 'user']);
     assert.equal(asked[1].page, '/esf');
     await page.reload({ waitUntil: 'domcontentloaded' });
-    await page.getByRole('button', { name: 'Открыть ИИ-помощника', exact: true }).click();
+    await page.getByRole('button', { name: 'Открыть ИИ чат', exact: true }).click();
     await chat.getByText('А что дальше?', { exact: true }).waitFor();
 
     // Limit reached: the error is shown and the question stays in the box.
     mode = 'limit';
-    await chat.getByLabel('Вопрос помощнику', { exact: true }).fill('Ещё вопрос');
+    await chat.getByLabel('Вопрос в ИИ чат', { exact: true }).fill('Ещё вопрос');
     await chat.getByRole('button', { name: 'Отправить', exact: true }).click();
-    await chat.getByRole('alert').getByText('Дневной лимит — 30 сообщений. Помощник снова будет доступен завтра.').waitFor();
-    assert.equal(await chat.getByLabel('Вопрос помощнику', { exact: true }).inputValue(), 'Ещё вопрос');
-    assert.equal(await chat.getByLabel('Вопрос помощнику', { exact: true }).isDisabled(), true);
+    await chat.getByRole('alert').getByText('Дневной лимит — 30 сообщений. ИИ чат снова будет доступен завтра.').waitFor();
+    assert.equal(await chat.getByLabel('Вопрос в ИИ чат', { exact: true }).inputValue(), 'Ещё вопрос');
+    assert.equal(await chat.getByLabel('Вопрос в ИИ чат', { exact: true }).isDisabled(), true);
     await chat.getByRole('button', { name: 'Новый разговор', exact: true }).click();
     assert.equal(await chat.getByText('А что дальше?', { exact: true }).count(), 0);
-    await chat.getByRole('button', { name: 'Закрыть помощника', exact: true }).click();
-    await page.getByRole('button', { name: 'Открыть ИИ-помощника', exact: true }).waitFor();
+    await chat.getByRole('button', { name: 'Закрыть ИИ чат', exact: true }).click();
+    await page.getByRole('button', { name: 'Открыть ИИ чат', exact: true }).waitFor();
 
     assert.deepEqual(errors, []); assert.deepEqual(blocked, []);
     console.log('PASS assistant chat: status, streamed markdown answer with an app link, history and page context, daily limit, reset');

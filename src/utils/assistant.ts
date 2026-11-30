@@ -22,7 +22,7 @@ async function errorFrom(response: Response): Promise<AssistantError> {
   if (typeof body?.error === 'string') return new AssistantError(body.error, remaining);
   if (response.status === 401) return new AssistantError('Сессия истекла — войдите снова.');
   if (response.status === 429) return new AssistantError('Слишком много запросов — подождите минуту.', remaining);
-  return new AssistantError(`Помощник недоступен (${response.status}). Попробуйте позже.`, remaining);
+  return new AssistantError(`ИИ чат недоступен (${response.status}). Попробуйте позже.`, remaining);
 }
 
 export async function assistantStatus(input: { apiUrl: string; accessToken: string; fetchImpl?: typeof fetch }): Promise<AssistantStatus> {
