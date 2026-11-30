@@ -14,6 +14,14 @@ export const HELP_ARTICLES: (HelpArticle & { category: HelpCategory })[] =
 
 export const findArticle = (id: string | undefined) => HELP_ARTICLES.find(article => article.id === id) ?? null;
 
+/** Articles for an app section: the one named after it, otherwise everything that links to it (tabbed pages have several). */
+export function articlesForSection(path: string | null) {
+  if (!path) return [];
+  const matches = HELP_ARTICLES.filter(article => article.route === path);
+  const main = matches.find(article => `/${article.id}` === path);
+  return main ? [main] : matches;
+}
+
 export type HelpBlock = { kind: 'p'; text: string } | { kind: 'ul' | 'ol'; items: string[] };
 
 /** Groups body lines into paragraphs and lists. */

@@ -15,11 +15,11 @@ const { APP_URL, projectUrl, browserOptions, installMockNetwork, seedSession } =
       const errors = [];
       page.on('pageerror', error => errors.push(error.message));
       await page.goto(APP_URL + '/', { waitUntil: 'domcontentloaded' });
-      await page.getByRole('link', { name: 'Справка', exact: true }).click();
-      await page.getByRole('heading', { name: 'Справочный центр', exact: true }).waitFor();
-      assert.equal(await page.title(), 'Справочный центр Suzu');
+      await page.getByRole('link', { name: 'Помощь', exact: true }).click();
+      await page.getByRole('heading', { name: 'Центр помощи', exact: true }).waitFor();
+      assert.equal(await page.title(), 'Центр помощи Suzu');
       await page.getByRole('heading', { name: 'Налоги и отчётность', exact: true }).waitFor();
-      await page.getByLabel('Поиск по справке', { exact: true }).fill('ЭСФ');
+      await page.getByLabel('Поиск по статьям', { exact: true }).fill('ЭСФ');
       const results = page.locator('main section[aria-live]');
       await results.getByRole('link', { name: /Электронные счета-фактуры/ }).first().click();
       await page.getByRole('heading', { name: 'Электронные счета-фактуры (ЭСФ)', exact: true }).waitFor();
@@ -30,7 +30,7 @@ const { APP_URL, projectUrl, browserOptions, installMockNetwork, seedSession } =
       await page.getByRole('dialog', { name: 'ИИ-помощник' }).getByText('ИИ-помощник доступен после входа в аккаунт.').waitFor();
       await page.setViewportSize({ width: 390, height: 844 });
       await page.goto(APP_URL + '/help', { waitUntil: 'domcontentloaded' });
-      await page.getByRole('heading', { name: 'Справочный центр', exact: true }).waitFor();
+      await page.getByRole('heading', { name: 'Центр помощи', exact: true }).waitFor();
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'help fits mobile width');
       assert.deepEqual(errors, []); assert.deepEqual(blocked, []);
       await context.close();
@@ -62,9 +62,31 @@ const { APP_URL, projectUrl, browserOptions, installMockNetwork, seedSession } =
     });
 
     await page.goto(APP_URL + '/sales', { waitUntil: 'domcontentloaded' });
-    await page.getByRole('link', { name: 'Справка', exact: true }).click();
-    await page.getByRole('heading', { name: 'Справочный центр', exact: true }).waitFor();
-    assert.equal(await page.getByRole('link', { name: 'Справка', exact: true }).getAttribute('class').then(c => c.includes('bg-blue-50')), true, 'the menu item is active');
+    // Help opens on the article of the current section, a second click leads to the help center.
+    const helpLink = page.locator('a[aria-label="Помощь"]:visible').first();
+    await helpLink.click();
+    await page.waitForURL(APP_URL + '/help/sales');
+    await page.getByRole('navigation', { name: 'Путь', exact: true }).waitFor();
+    await page.goBack();
+    await page.waitForURL(APP_URL + '/sales');
+    await page.goto(APP_URL + '/kazakhstan-tax', { waitUntil: 'domcontentloaded' });
+    await helpLink.click();
+    const section = page.locator('section').filter({ has: page.getByRole('heading', { name: 'По этому разделу', exact: true }) });
+    await section.waitFor();
+    assert.equal(await section.getByRole('link').count(), 4, 'tabbed page lists its articles');
+    await helpLink.click();
+    await page.waitForURL(APP_URL + '/help');
+    await section.waitFor({ state: 'detached' });
+    await page.getByRole('heading', { name: 'Центр помощи', exact: true }).waitFor();
+    // On a phone help is in the top bar, without opening the menu.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(APP_URL + '/payroll', { waitUntil: 'domcontentloaded' });
+    await page.locator('.sticky a[aria-label="Помощь"]').click();
+    await page.waitForURL(APP_URL + '/help/payroll');
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'top bar fits mobile width');
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto(APP_URL + '/help', { waitUntil: 'domcontentloaded' });
+    assert.equal(await page.getByRole('link', { name: 'Помощь', exact: true }).getAttribute('class').then(c => c.includes('bg-blue-50')), true, 'the header help link is active');
 
     await page.getByRole('button', { name: 'Открыть ИИ-помощника', exact: true }).click();
     const chat = page.getByRole('dialog', { name: 'ИИ-помощник' });

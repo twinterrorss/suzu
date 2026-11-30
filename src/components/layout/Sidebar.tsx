@@ -22,9 +22,9 @@ import {
   ChevronLeft,
   ChevronRight,
   Menu,
-  LifeBuoy,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import HelpLink from './HelpLink';
 
 const menuItems = [
   { name: 'Дашборд', href: '/dashboard', icon: BarChart3 },
@@ -45,7 +45,6 @@ const menuItems = [
   { name: 'Инвентарь', href: '/inventory', icon: Package },
   { name: 'Доверенности', href: '/power-of-attorney', icon: FileCheck },
   { name: 'Настройки', href: '/settings', icon: Settings },
-  { name: 'Справка', href: '/help', icon: LifeBuoy },
 ];
 
 const Sidebar = ({isCollapsed,onToggleCollapsed}:{isCollapsed:boolean;onToggleCollapsed:()=>void}) => {
@@ -89,13 +88,16 @@ const Sidebar = ({isCollapsed,onToggleCollapsed}:{isCollapsed:boolean;onToggleCo
         )}
       >
         {/* Header */}
-        <div className="h-16 box-content shrink-0 px-4 pl-16 md:pl-4 border-b border-gray-200 flex items-center justify-between">
-          <h2 className={cn("text-lg font-semibold text-gray-800",isCollapsed&&"md:hidden")}>Suzu</h2>
+        <div className={cn("h-16 box-content shrink-0 px-4 pl-16 md:pl-4 border-b border-gray-200 flex items-center justify-between", isCollapsed && "md:flex-col md:justify-center md:gap-0.5 md:px-0")}>
+          <div className="flex items-center gap-2">
+            <h2 className={cn("text-lg font-semibold text-gray-800",isCollapsed&&"md:hidden")}>Suzu</h2>
+            <HelpLink iconOnly={isCollapsed} onClick={() => setIsMobileOpen(false)} />
+          </div>
           <Button
             variant="ghost"
             size="sm"
             onClick={onToggleCollapsed}
-            className="hidden md:flex" aria-label={isCollapsed?"Развернуть меню":"Свернуть меню"}
+            className={cn("hidden md:flex", isCollapsed && "md:h-7 md:px-1.5")} aria-label={isCollapsed?"Развернуть меню":"Свернуть меню"}
           >
             {isCollapsed ? (
               <ChevronRight className="h-4 w-4" />
@@ -110,7 +112,7 @@ const Sidebar = ({isCollapsed,onToggleCollapsed}:{isCollapsed:boolean;onToggleCo
           <div className="space-y-1">
             {menuItems.map((item) => {
               const Icon = item.icon;
-              const isActive = location.pathname === item.href || (item.href === '/help' && location.pathname.startsWith('/help/'));
+              const isActive = location.pathname === item.href;
 
               return (
                 <Link

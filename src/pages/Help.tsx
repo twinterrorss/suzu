@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, Bot, ExternalLink, Search } from 'lucide-react';
 import PageContainer from '@/components/layout/PageContainer';
 import { OPEN_ASSISTANT_EVENT } from '@/components/assistant/events';
@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useAuth } from '@/contexts/auth';
 import { useDemoMode } from '@/contexts/demo';
-import { HELP, HELP_ARTICLES, findArticle, helpBlocks, searchHelp, type HelpArticle } from '@/content/help';
+import { HELP, HELP_ARTICLES, articlesForSection, findArticle, helpBlocks, searchHelp, type HelpArticle } from '@/content/help';
 
 const askAssistant = (question?: string) => window.dispatchEvent(new CustomEvent(OPEN_ASSISTANT_EVENT, { detail: question }));
 
@@ -52,7 +52,7 @@ function ArticleView({ article }: { article: NonNullable<ReturnType<typeof findA
   const previous = HELP_ARTICLES[index - 1], next = HELP_ARTICLES[index + 1];
   const siblings = article.category.articles.filter(a => a.id !== article.id);
   return <article className="space-y-6">
-    <nav className="text-sm text-muted-foreground" aria-label="Путь"><Link to="/help" className="hover:underline">Справка</Link> / {article.category.title}</nav>
+    <nav className="text-sm text-muted-foreground" aria-label="Путь"><Link to="/help" className="hover:underline">Помощь</Link> / {article.category.title}</nav>
     <div className="space-y-2">
       <h1 className="text-3xl font-bold tracking-tight">{article.title}</h1>
       <p className="text-lg text-muted-foreground">{article.summary}</p>
@@ -76,21 +76,25 @@ function ArticleView({ article }: { article: NonNullable<ReturnType<typeof findA
 export default function Help() {
   const { articleId } = useParams();
   const [query, setQuery] = useState('');
+  const [params] = useSearchParams();
   const article = findArticle(articleId);
+  const section = useMemo(() => articleId ? [] : articlesForSection(params.get('for')), [articleId, params]);
   const results = useMemo(() => searchHelp(query), [query]);
   const searching = query.trim().length > 1;
 
   useEffect(() => { setQuery(''); window.scrollTo({ top: 0 }); }, [articleId]);
   useEffect(() => {
     const previous = document.title;
-    document.title = article ? `${article.title} — справка Suzu` : 'Справочный центр Suzu';
+    document.title = article ? `${article.title} — помощь Suzu` : 'Центр помощи Suzu';
     return () => { document.title = previous; };
   }, [article]);
+
+  if (section.length === 1) return <Navigate to={`/help/${section[0].id}`} replace />;
 
   return <HelpLayout>
     <div className="grid gap-8 lg:grid-cols-[240px_minmax(0,1fr)]">
       <aside className="hidden lg:block">
-        <nav className="sticky top-20 max-h-[calc(100vh-6rem)] space-y-4 overflow-y-auto text-sm" aria-label="Разделы справки">
+        <nav className="sticky top-20 max-h-[calc(100vh-6rem)] space-y-4 overflow-y-auto text-sm" aria-label="Разделы помощи">
           {HELP.categories.map(category => <div key={category.id}>
             <p className="mb-1 font-semibold">{category.title}</p>
             <ul className="space-y-0.5 border-l">{category.articles.map(a => <li key={a.id}>
@@ -103,13 +107,13 @@ export default function Help() {
       <div className="min-w-0 space-y-6">
         <div className="space-y-3">
           {!article && <div>
-            <h1 className="text-3xl font-bold tracking-tight">Справочный центр</h1>
+            <h1 className="text-3xl font-bold tracking-tight">Центр помощи</h1>
             <p className="mt-1 text-muted-foreground">Все возможности Suzu: как вести продажи и расходы, считать налоги и зарплату, готовить декларации, договоры и ЭСФ.</p>
           </div>}
           <div className="flex flex-col gap-2 sm:flex-row">
             <div className="relative flex-1">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-              <Input value={query} onChange={event => setQuery(event.target.value)} placeholder="Поиск по справке, например «НДС» или «декларация 910»" aria-label="Поиск по справке" className="pl-9" />
+              <Input value={query} onChange={event => setQuery(event.target.value)} placeholder="Поиск по статьям, например «НДС» или «декларация 910»" aria-label="Поиск по статьям" className="pl-9" />
             </div>
             <Button variant="outline" onClick={() => askAssistant(query.trim() || undefined)}><Bot className="h-4 w-4" />Спросить ИИ-помощника</Button>
           </div>
@@ -124,6 +128,10 @@ export default function Help() {
           : article ? <ArticleView article={article} />
           : <>
             {articleId && <p className="rounded-md bg-amber-50 p-3 text-amber-900">Статья не найдена. Выберите тему ниже.</p>}
+            {section.length > 1 && <section className="rounded-lg border border-primary/40 bg-background p-4">
+              <h2 className="mb-2 px-3 text-lg font-semibold">По этому разделу</h2>
+              <div className="grid gap-1 sm:grid-cols-2">{section.map(a => <ArticleLink key={a.id} article={a} />)}</div>
+            </section>}
             <div className="grid gap-4 md:grid-cols-2">{HELP.categories.map(category =>
               <section key={category.id} className="rounded-lg border bg-background p-4">
                 <h2 className="mb-2 px-3 text-lg font-semibold">{category.title}</h2>

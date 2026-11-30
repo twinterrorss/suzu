@@ -122,7 +122,7 @@ export default function AssistantChat() {
         <div className="min-w-0 flex-1">
           <h2 className="text-sm font-semibold">ИИ-помощник</h2>
           <p className="truncate text-xs text-muted-foreground">
-            {status?.configured ? `Осталось сегодня: ${status.remaining} из ${status.limit}` : 'Отвечает по справочному центру'}
+            {status?.configured ? `Осталось сегодня: ${status.remaining} из ${status.limit}` : 'Отвечает по центру помощи'}
           </p>
         </div>
         {messages.length > 0 && <Button variant="ghost" size="icon" onClick={reset} aria-label="Новый разговор" title="Новый разговор"><RotateCcw className="h-4 w-4" /></Button>}
@@ -132,11 +132,11 @@ export default function AssistantChat() {
       <div ref={listRef} className="flex-1 space-y-3 overflow-y-auto px-4 py-3 text-sm leading-relaxed" aria-live="polite">
         {!canChat ? <div className="space-y-3 text-muted-foreground">
           <p>{isDemo ? 'В демо-режиме ИИ-помощник недоступен.' : 'ИИ-помощник доступен после входа в аккаунт.'}</p>
-          <p>Ответы на большинство вопросов есть в <Link to="/help" onClick={() => setOpen(false)} className="text-primary underline">справочном центре</Link>.</p>
+          <p>Ответы на большинство вопросов есть в <Link to="/help" onClick={() => setOpen(false)} className="text-primary underline">центре помощи</Link>.</p>
           {!isDemo && <div className="flex gap-2"><Button asChild size="sm"><Link to="/signin">Войти</Link></Button><Button asChild size="sm" variant="outline"><Link to="/signup">Создать аккаунт</Link></Button></div>}
         </div> : <>
           {messages.length === 0 && <div className="space-y-3">
-            <p className="text-muted-foreground">Спросите, как сделать что-нибудь в Suzu или где найти нужный раздел. Помощник знает справочный центр, но не видит ваши данные.</p>
+            <p className="text-muted-foreground">Спросите, как сделать что-нибудь в Suzu или где найти нужный раздел. Помощник знает центр помощи, но не видит ваши данные.</p>
             <div className="flex flex-wrap gap-2">{SUGGESTIONS.map(question =>
               <button key={question} type="button" disabled={busy || !!unavailable || !!exhausted} onClick={() => void send(question)}
                 className="rounded-full border px-3 py-1 text-left text-xs hover:bg-muted disabled:opacity-50">{question}</button>)}</div>
@@ -148,7 +148,7 @@ export default function AssistantChat() {
                 : <span className="inline-flex items-center gap-2 text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />Думаю…</span>}
             </div>
           </div>)}
-          {unavailable && <p className="rounded-md bg-amber-50 p-3 text-amber-900">ИИ-помощник ещё не настроен. Пока воспользуйтесь <Link to="/help" className="underline">справочным центром</Link>.</p>}
+          {unavailable && <p className="rounded-md bg-amber-50 p-3 text-amber-900">ИИ-помощник ещё не настроен. Пока воспользуйтесь <Link to="/help" className="underline">центром помощи</Link>.</p>}
           {statusError && !status && <p className="rounded-md bg-amber-50 p-3 text-amber-900">{statusError}</p>}
           {exhausted && <p className="rounded-md bg-amber-50 p-3 text-amber-900">Дневной лимит сообщений исчерпан. Помощник снова будет доступен завтра.</p>}
           {error && <p role="alert" className="rounded-md bg-red-50 p-3 text-red-800">{error}</p>}

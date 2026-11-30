@@ -29,11 +29,17 @@ test('help: unique ids, filled articles and routes that exist in the app', () =>
   const sidebar = fs.readFileSync(path.join(root, 'src/components/layout/Sidebar.tsx'), 'utf8');
   const routed = new Set(H.HELP_ARTICLES.map(a => a.route));
   for (const [, href] of sidebar.matchAll(/href: '([^']+)'/g)) {
-    if (href === '/help') continue;
     assert.ok(routed.has(href), `no help article for ${href}`);
   }
   assert.equal(H.findArticle('esf').category.id, 'documents');
   assert.equal(H.findArticle('nope'), null);
+  const forSection = path => H.articlesForSection(path).map(a => a.id);
+  assert.deepEqual(forSection('/sales'), ['sales']);
+  assert.deepEqual(forSection('/dashboard'), ['dashboard']);
+  assert.deepEqual(forSection('/reports'), ['reports']);
+  assert.equal(forSection('/settings').length, 3);
+  assert.deepEqual(forSection('/nope'), []);
+  assert.deepEqual(forSection(null), [], 'articles without a route are not a section');
 });
 
 test('help: body blocks and search', () => {
@@ -67,7 +73,7 @@ test('assistant proxy: request validation keeps the conversation short and endin
 test('assistant proxy: system prompt carries the help center and the current page', async () => {
   const {systemPrompt} = await proxyModule();
   const prompt = systemPrompt(help, '/esf');
-  assert.match(prompt, /### Электронные счета-фактуры \(ЭСФ\) \(статья справки: \/help\/esf; раздел приложения: \/esf\)/);
+  assert.match(prompt, /### Электронные счета-фактуры \(ЭСФ\) \(статья помощи: \/help\/esf; раздел приложения: \/esf\)/);
   assert.match(prompt, /Пользователь сейчас на странице \/esf/);
   assert.match(prompt, /не видишь данные пользователя/);
   assert.doesNotMatch(systemPrompt(help, null), /сейчас на странице/);
