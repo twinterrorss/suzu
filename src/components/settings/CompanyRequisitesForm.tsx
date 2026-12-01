@@ -4,6 +4,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/auth';
 import { useDemoMode } from '@/contexts/demo';
 import { errorMessage } from '@/lib/errors';
+import { track, trackFailure } from '@/lib/analytics';
 import {
   EMPTY_REQUISITES, ENTITY_TYPES, IP_ONLY_REGIMES, NO_VAT_REGIMES, TAX_REGIMES, VAT_RATE, vatThreshold,
   defaultKbe, normalizeRequisites, validateRequisites,
@@ -72,10 +73,12 @@ const CompanyRequisitesForm = () => {
     try {
       const { error } = await supabase.from('profiles').upsert({ id: user.id, ...normalized, updated_at: new Date().toISOString() });
       if (error) throw error;
+      track('requisites_saved', { tax_regime: normalized.tax_regime, entity_type: normalized.entity_type });
       await refreshProfile();
       setDirty(false);
       toast.success('Реквизиты компании сохранены');
     } catch (error) {
+      trackFailure(error);
       toast.error(errorMessage(error));
     } finally { setBusy(false); }
   };

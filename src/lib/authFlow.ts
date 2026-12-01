@@ -56,6 +56,12 @@ export function hasAuthCallbackError(url: string): boolean {
     .some(params => params.has('error') || params.has('error_code') || params.has('error_description'));
 }
 
+/** The page was opened by the confirmation link of a new account. */
+export function isSignupCallback(url: string): boolean {
+  const params = new URLSearchParams(new URL(url).hash.slice(1));
+  return params.get('type') === 'signup' && params.has('access_token');
+}
+
 export function isPasswordRecoverySession(session: Session | null, now = Date.now()): boolean {
   if (!session) return false;
   try {

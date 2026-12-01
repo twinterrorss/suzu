@@ -1,4 +1,5 @@
 import {parseBusinessDate} from '@/utils/dates';
+import { track } from '@/lib/analytics';
 import { useCollection } from '@/hooks/useCollection';
 
 import { useState, useMemo } from 'react';
@@ -118,6 +119,7 @@ export function useSalesLogic() {
         ...(saleDraft.contractId ? { contractId: saleDraft.contractId } : {}),
       }, vatRate);
       if (!(await setAllSales(sales => [saleToAdd, ...sales]))) return false;
+      track('sale_created');
       toast.success('Продажа успешно добавлена');
     }
     setDialogOpen(false);

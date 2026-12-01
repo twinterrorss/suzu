@@ -5,6 +5,7 @@ import PageContainer from '@/components/layout/PageContainer';
 import Declaration910Editor from '@/components/declarations/Declaration910Editor';
 import DeclarationEditor from '@/components/declarations/DeclarationEditor';
 import { useAuth } from '@/contexts/auth';
+import { track } from '@/lib/analytics';
 import { useCollection } from '@/hooks/useCollection';
 import { SUPPORTED_TAX_YEARS, defaultTaxYear } from '@/lib/taxYears';
 import { FORM_910, emptyData910, type Declaration910 } from '@/utils/declarations/form910';
@@ -45,6 +46,12 @@ const FORM_HINTS: Record<FormCode, string> = {
   '100.00': 'За год · ТОО и АО на ОУР',
 };
 
+async function tracked(form: FormCode, saving: Promise<boolean>) {
+  const saved = await saving;
+  if (saved) track('declaration_saved', { form });
+  return saved;
+}
+
 const Declarations = () => {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -79,10 +86,10 @@ const Declarations = () => {
           : !declaration ? <p role="alert">Декларация не найдена.</p>
           : declaration.form === FORM_910
             ? <Declaration910Editor key={declaration.id + declaration.updatedAt} declaration={declaration}
-                onSave={next => saveDeclarations(rows => rows.map(row => row.id === next.id ? { ...next, updatedAt: new Date().toISOString() } : row))}
+                onSave={next => tracked(next.form, saveDeclarations(rows => rows.map(row => row.id === next.id ? { ...next, updatedAt: new Date().toISOString() } : row)))}
                 onDelete={remove} />
             : <DeclarationEditor key={declaration.id + declaration.updatedAt} declaration={declaration}
-                onSave={next => saveDeclarations(rows => rows.map(row => row.id === next.id ? { ...next, updatedAt: new Date().toISOString() } as AnyDeclaration : row))}
+                onSave={next => tracked(next.form, saveDeclarations(rows => rows.map(row => row.id === next.id ? { ...next, updatedAt: new Date().toISOString() } as AnyDeclaration : row)))}
                 onDelete={remove} />}
       </PageContainer>
     );
@@ -95,7 +102,7 @@ const Declarations = () => {
       : form === '300.00' ? { ...base, form, data: emptyData300(company, latest300(declarations)) }
       : form === '200.00' ? { ...base, form, data: emptyData200(company, year) }
       : { ...base, form, period: 1, data: emptyData100(company) };
-    if (await saveDeclarations(rows => [declaration, ...rows])) {
+    if (await tracked(form, saveDeclarations(rows => [declaration, ...rows]))) {
       setCreating(false);
       navigate('/declarations/' + declaration.id);
     }

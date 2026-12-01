@@ -6,6 +6,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/auth';
+import { track } from '@/lib/analytics';
 import { authErrorText, authStorage, clearPendingVerification, readPendingVerification, rememberPendingVerification, RESEND_SECONDS, validEmail, validVerificationCode } from '@/lib/authFlow';
 
 export default function EmailVerification() {
@@ -48,6 +49,7 @@ export default function EmailVerification() {
       const { data, error } = await supabase.auth.verifyOtp({ email: targetEmail.trim(), token: otp.trim(), type: 'signup' });
       if (error) throw error;
       if (!data.user?.email_confirmed_at) { setIssue('Подтверждение ещё не завершено. Запросите новое письмо.'); return; }
+      track('email_confirmed');
       clearPendingVerification(authStorage());
       navigate(data.session ? '/dashboard' : '/signin', { replace: true });
     } catch (error) { setIssue(authErrorText(error, 'verification')); }

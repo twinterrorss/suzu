@@ -8,9 +8,11 @@ import type { Tables } from '@/integrations/supabase/types';
 import { AuthContext } from './auth';
 import { resetDemoMode } from '@/lib/demo';
 import { errorMessage } from '@/lib/errors';
-import { authStorage, clearPendingVerification, hasAuthCallbackError, isPasswordRecoverySession } from '@/lib/authFlow';
+import { track } from '@/lib/analytics';
+import { authStorage, clearPendingVerification, hasAuthCallbackError, isPasswordRecoverySession, isSignupCallback } from '@/lib/authFlow';
 // Capture before the auth SDK consumes the callback URL. Never display provider error text or tokens.
 const initialAuthLinkError = hasAuthCallbackError(window.location.href);
+let confirmedByLink = isSignupCallback(window.location.href);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [profile, setProfile] = useState<Tables<'profiles'> | null>(null);
@@ -36,6 +38,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
       owner.current = next?.user.id; setSession(next); setLoading(false);
       setPasswordRecovery(isPasswordRecoverySession(next));
+      if (confirmedByLink && next?.user.email_confirmed_at) { confirmedByLink = false; track('email_confirmed'); }
       if (next?.user.email_confirmed_at) clearPendingVerification(authStorage());
     };
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, next) => {

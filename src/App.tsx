@@ -35,9 +35,11 @@ const Contracts = lazy(() => import("./pages/Contracts"));
 const EsfPage = lazy(() => import("./pages/Esf"));
 const Goszakup = lazy(() => import("./pages/Goszakup"));
 const ChartOfAccounts = lazy(() => import("./pages/ChartOfAccounts"));
+const Privacy = lazy(() => import("./pages/Privacy"));
 const Help = lazy(() => import("./pages/Help"));
 const EmailVerification = lazy(() => import("./pages/EmailVerification"));
 import { GoogleAnalytics } from "./components/analytics/GoogleAnalytics";
+import AnalyticsConsent from "./components/analytics/AnalyticsConsent";
 import AssistantMount from "./components/assistant/AssistantMount";
 
 const queryClient = new QueryClient();
@@ -60,6 +62,7 @@ function App() {
                 <Route path="/signin" element={<SignIn />} />
                 <Route path="/signup" element={<SignUp />} />
                 <Route path="/verify-email" element={<EmailVerification />} />
+                <Route path="/privacy" element={<Privacy />} />
                 <Route path="/help" element={<Help />} />
                 <Route path="/help/:articleId" element={<Help />} />
                 
@@ -91,6 +94,7 @@ function App() {
                 <Route path="*" element={<NotFound />} />
               </Routes></Suspense>
               <AssistantMount />
+              <AnalyticsConsent />
             </DemoModeProvider>
           </AuthProvider>
         </BrowserRouter>

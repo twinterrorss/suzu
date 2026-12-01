@@ -1,3 +1,4 @@
+import { track, trackFailure } from "@/lib/analytics";
 import { useDemoMode } from '@/contexts/demo';
 import { errorMessage } from '@/lib/errors';
 import { toast } from 'sonner';
@@ -68,6 +69,7 @@ const CreateInvoiceDialog: React.FC<Props> = ({ open, onOpenChange }) => {
       vat_amount: vatFromGross(Number(amount), effectiveRate),
     });
     if (error) throw error;
+    track('invoice_created');
     setClientName("");
     setAmount("");
     setNumber("");
@@ -80,7 +82,7 @@ const CreateInvoiceDialog: React.FC<Props> = ({ open, onOpenChange }) => {
     }
     await queryClient.invalidateQueries({ queryKey: ["invoices", session.user.id] });
     toast.success("Счёт создан");
-    } catch(error) { toast.error(errorMessage(error)); } finally { setLoading(false); }
+    } catch(error) { trackFailure(error); toast.error(errorMessage(error)); } finally { setLoading(false); }
   };
 
   return (

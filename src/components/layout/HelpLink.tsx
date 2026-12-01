@@ -1,6 +1,7 @@
 import { Link, useLocation } from 'react-router-dom';
 import { CircleHelp } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { sectionOf, track } from '@/lib/analytics';
 
 /**
  * Opens help for the current section; from inside help it leads to the help center.
@@ -13,7 +14,7 @@ export default function HelpLink({ iconOnly = false, compact = false, className,
   return (
     <Link
       to={isHelp ? '/help' : `/help?for=/${pathname.split('/')[1]}`}
-      onClick={onClick}
+      onClick={() => { if (!isHelp) track('help_opened', { section: sectionOf(pathname) }); onClick?.(); }}
       aria-label="Помощь"
       aria-current={isHelp ? 'page' : undefined}
       title={isHelp ? 'Центр помощи' : 'Помощь по этому разделу'}

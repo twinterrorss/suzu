@@ -1,4 +1,5 @@
 import {parseBusinessDate} from '@/utils/dates';
+import { track } from '@/lib/analytics';
 import { useCollection } from '@/hooks/useCollection';
 import React, { useState } from 'react';
 import PageContainer from '@/components/layout/PageContainer';
@@ -53,6 +54,7 @@ const Expenses = () => {
     }, vatRate);
     
     if (!(await setExpenses(rows => editingExpense ? rows.map(row => row.id === editingExpense.id ? newExpense : row) : [newExpense, ...rows]))) return false;
+    if (!editingExpense) track('expense_created');
     toast.success('Расход сохранён');
     setEditingExpense(null);
     return true;

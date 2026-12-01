@@ -6,6 +6,7 @@ import { useAuth } from '@/contexts/auth';
 import { useDemoMode } from '@/contexts/demo';
 import { collectionKey } from '@/lib/queryKeys';
 import { errorMessage } from '@/lib/errors';
+import { trackFailure } from '@/lib/analytics';
 import type { Json } from '@/integrations/supabase/types';
 
 type StoredCollection<T> = { records: T[]; revision: number };
@@ -54,6 +55,7 @@ export function useCollection<T>(name: string, demoRecords: T[] = []) {
       if (session.session?.user.id === owner) queryClient.setQueryData(key, { records, revision: data });
       return true;
     } catch (error) {
+      trackFailure(error);
       toast.error(`Изменения не сохранены: ${errorMessage(error)}`);
       void queryClient.invalidateQueries({ queryKey: key });
       return false;

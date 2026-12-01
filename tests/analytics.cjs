@@ -1,0 +1,109 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+require('./load.cjs');
+const A = require('../src/lib/analytics.ts');
+const { TAX_REGIMES, ENTITY_TYPES } = require('../src/lib/companyRequisites.ts');
+const { FORMS } = require('../src/utils/declarations/common.ts');
+const flow = require('../src/lib/authFlow.ts');
+
+const memory = () => { const m = new Map(); return { getItem: k => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)), removeItem: k => m.delete(k), size: () => m.size }; };
+const KEY = 'phc_test123';
+
+/** Runs fn with a fake browser and returns what was sent to the network. */
+function browser({ key = KEY, consent = 'granted', demo = false, pathname = '/sales', localStorage = memory(), fetchImpl } = {}, fn) {
+  const saved = { window: globalThis.window, sessionStorage: globalThis.sessionStorage, fetch: globalThis.fetch };
+  const sent = [];
+  const session = memory();
+  if (demo) session.setItem('demoModeEnabled', '1');
+  globalThis.window = { localStorage, location: { search: '', pathname } };
+  globalThis.sessionStorage = session;
+  globalThis.fetch = fetchImpl ?? ((url, options) => { sent.push({ url, options, body: JSON.parse(options.body) }); return Promise.resolve({}); });
+  try {
+    A.initAnalytics(key);
+    if (consent) A.setAnalyticsConsent(consent);
+    fn(localStorage);
+  } finally { A.initAnalytics(undefined); for (const [k, v] of Object.entries(saved)) { if (v === undefined) delete globalThis[k]; else globalThis[k] = v; } }
+  return sent;
+}
+
+test('analytics: nothing is sent without a key, without consent, after a refusal or in the demo', () => {
+  const send = () => A.track('sale_created');
+  assert.equal(browser({ key: '' }, send).length, 0);
+  assert.equal(browser({ key: 'phx_personalkey' }, send).length, 0, 'a personal key is refused');
+  assert.equal(browser({ consent: null }, send).length, 0);
+  assert.equal(browser({ consent: 'denied' }, send).length, 0);
+  assert.equal(browser({ demo: true }, send).length, 0);
+  assert.equal(browser({ demo: true }, () => A.track('signup_completed')).length, 1, 'registration is real even after the demo');
+  assert.equal(browser({}, send).length, 1);
+});
+
+test('analytics: no ID exists before consent and refusing removes it', () => {
+  const storage = memory();
+  browser({ consent: null, localStorage: storage }, () => A.track('sale_created'));
+  assert.equal(storage.size(), 0);
+  const [first] = browser({ localStorage: storage }, () => A.track('sale_created'));
+  const [second] = browser({ localStorage: storage }, () => A.track('sale_created'));
+  assert.match(first.body.distinct_id, /^[0-9a-f-]{36}$/);
+  assert.equal(second.body.distinct_id, first.body.distinct_id);
+  browser({ localStorage: storage, consent: 'denied' }, () => {});
+  const [third] = browser({ localStorage: storage }, () => A.track('sale_created'));
+  assert.notEqual(third.body.distinct_id, first.body.distinct_id);
+});
+
+test('analytics: only listed values leave the browser', () => {
+  const secrets = { amount: '1500000', email: 'person@example.test', iin: '990101300123', name: 'Иванов', section: '/contracts/8c1f', form: '910.00 ТОО Секрет', kind: 'Duplicate key 990101300123', tax_regime: 'Секрет', entity_type: '990101300123', $set: 'x' };
+  for (const event of Object.keys(A.EVENTS)) {
+    const [{ url, options, body }] = browser({}, () => A.track(event, secrets));
+    assert.equal(url, 'https://eu.i.posthog.com/i/v0/e/');
+    assert.equal(options.credentials, 'omit');
+    assert.equal(options.referrerPolicy, 'no-referrer');
+    assert.deepEqual(Object.keys(body).sort(), ['api_key', 'distinct_id', 'event', 'properties', 'timestamp']);
+    assert.deepEqual(body.properties, { $process_person_profile: false, $geoip_disable: true, $ip: '0.0.0.0' }, event);
+    for (const value of Object.values(secrets)) if (value !== 'x') assert.equal(options.body.includes(value), false, `${event}: ${value}`);
+  }
+  const [{ body }] = browser({}, () => A.track('requisites_saved', { tax_regime: 'simplified', entity_type: 'ip' }));
+  assert.equal(body.properties.tax_regime, 'simplified');
+  assert.equal(body.properties.entity_type, 'ip');
+  assert.equal(browser({}, () => A.track('not_listed')).length, 0);
+});
+
+test('analytics: the agreed list of events and the values match the app', () => {
+  assert.deepEqual(Object.keys(A.EVENTS), ['signup_completed', 'email_confirmed', 'requisites_saved', 'sale_created', 'expense_created', 'invoice_created',
+    'payroll_created', 'declaration_saved', 'esf_created', 'help_opened', 'ai_chat_question_sent', 'action_failed']);
+  assert.deepEqual([...A.EVENTS.requisites_saved.tax_regime].sort(), Object.keys(TAX_REGIMES).sort());
+  assert.deepEqual([...A.EVENTS.requisites_saved.entity_type].sort(), Object.keys(ENTITY_TYPES).sort());
+  assert.deepEqual([...A.EVENTS.declaration_saved.form].sort(), Object.keys(FORMS).sort());
+});
+
+test('analytics: section and error kind carry no details', () => {
+  assert.equal(A.sectionOf('/contracts/8c1f-record'), 'contracts');
+  assert.equal(A.sectionOf('/esf/new'), 'esf');
+  assert.equal(A.sectionOf('/unknown/990101300123'), 'other');
+  assert.equal(A.sectionOf('/'), 'other');
+  assert.equal(A.errorKind(new TypeError('Failed to fetch')), 'network');
+  assert.equal(A.errorKind({ code: '42501', message: 'secret' }), 'access');
+  assert.equal(A.errorKind({ code: '23514', message: 'Запись 990101300123' }), 'validation');
+  assert.equal(A.errorKind({ code: '40001' }), 'conflict');
+  assert.equal(A.errorKind({ code: 'PT409' }), 'conflict');
+  assert.equal(A.errorKind(null), 'server');
+  const [{ body, options }] = browser({ pathname: '/payroll' }, () => A.trackFailure({ code: '23514', message: 'Запись 990101300123' }));
+  assert.equal(body.properties.section, 'payroll');
+  assert.equal(body.properties.kind, 'validation');
+  assert.equal(options.body.includes('990101300123'), false);
+});
+
+test('analytics: failures never reach the app', async () => {
+  browser({ fetchImpl: () => { throw new Error('blocked'); } }, () => A.track('sale_created'));
+  browser({ fetchImpl: () => Promise.reject(new Error('offline')) }, () => A.track('sale_created'));
+  await new Promise(resolve => setTimeout(resolve, 10));
+  A.track('sale_created');
+  A.trackFailure(new Error('no window'));
+});
+
+test('analytics: only the confirmation link of a new account counts as confirmed', () => {
+  const base = 'https://suzu.test/verify-email';
+  assert.equal(flow.isSignupCallback(`${base}#access_token=a&type=signup`), true);
+  assert.equal(flow.isSignupCallback(`${base}#access_token=a&type=recovery`), false);
+  assert.equal(flow.isSignupCallback(`${base}#error=access_denied&type=signup`), false);
+  assert.equal(flow.isSignupCallback(base), false);
+});

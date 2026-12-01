@@ -6,6 +6,7 @@ import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
+import { track } from '@/lib/analytics';
 import { useNavigate, Link } from 'react-router-dom';
 import { authErrorText, authStorage, clearPendingVerification, MIN_PASSWORD_LENGTH, passwordIssue, rememberPendingVerification } from '@/lib/authFlow';
 
@@ -47,6 +48,8 @@ const SignUp = () => {
       });
 
       if (error) throw error;
+      // An address that is already registered gets the same answer, but without identities.
+      if (data.user?.identities?.length) track('signup_completed');
       if (data.session && data.user?.email_confirmed_at) {
         clearPendingVerification(authStorage());
         navigate('/dashboard', { replace: true });

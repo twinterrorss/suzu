@@ -4,6 +4,7 @@ import { Bot, Loader2, RotateCcw, Send, Square, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
+import { sectionOf, track, trackFailure } from '@/lib/analytics';
 import { useAuth } from '@/contexts/auth';
 import { useDemoMode } from '@/contexts/demo';
 import { supabase } from '@/integrations/supabase/client';
@@ -79,9 +80,11 @@ export default function AssistantChat() {
         apiUrl: apiUrl(), accessToken: await accessToken(), messages: history, page: location.pathname,
         signal: controller.signal, onDelta: delta => { answer += delta; show(); },
       });
+      track('ai_chat_question_sent', { section: sectionOf(location.pathname) });
       if (result.remaining !== null) setStatus(s => s && { ...s, remaining: result.remaining! });
     } catch (e) {
       if (!controller.signal.aborted) {
+        trackFailure(e);
         setError(e instanceof Error ? e.message : 'ИИ чат недоступен');
         if (e instanceof AssistantError && e.remaining !== null) setStatus(s => s && { ...s, remaining: e.remaining! });
       }

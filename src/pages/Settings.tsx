@@ -12,7 +12,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useAuth } from '@/contexts/auth';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 
 const TABS = ['profile', 'company', 'security', 'audit'];
 
@@ -33,7 +33,7 @@ const Settings = () => {
         <div>
           <h1 className="text-3xl font-bold tracking-tight">Настройки</h1>
           <p className="text-muted-foreground mt-1">
-            Управление настройками системы и безопасности
+            Управление настройками системы и безопасности. <Link to="/privacy" className="underline">Аналитика и согласие</Link>
           </p>
         </div>
 
