@@ -8,7 +8,7 @@ function InlineText({ parts, onNavigate }: { parts: Inline[]; onNavigate?: () =>
     if (part.kind === 'bold') return <strong key={index}>{part.text}</strong>;
     if (part.kind === 'code') return <code key={index} className="rounded bg-muted px-1 text-[0.85em]">{part.text}</code>;
     if (part.kind === 'link') return part.internal
-      ? <Link key={index} to={part.href} onClick={onNavigate} className="font-medium text-primary underline underline-offset-2">{part.text}</Link>
+      ? <Link key={index} to={part.href} state={{ helpFrom: 'chat' }} onClick={onNavigate} className="font-medium text-primary underline underline-offset-2">{part.text}</Link>
       : <a key={index} href={part.href} target="_blank" rel="noopener noreferrer" className="font-medium text-primary underline underline-offset-2">{part.text}</a>;
     return <Fragment key={index}>{part.text}</Fragment>;
   })}</>;

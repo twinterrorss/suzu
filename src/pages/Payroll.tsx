@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { track } from '@/lib/analytics';
+import { track, countOf } from '@/lib/analytics';
 import { useCollection } from '@/hooks/useCollection';
 import { MONTHS, recalculatePayrolls, parsePayrollPeriod, payrollOrder, payrollPeriod, type PayrollRecord, type EmployeeSalaryEntry } from '@/utils/payroll';
 import { SUPPORTED_TAX_YEARS, defaultTaxYear, draftYearWarning } from '@/lib/taxYears';
@@ -54,7 +54,7 @@ export default function Payroll() {
       return {id:employee.id,name:employee.name,position:employee.position,grossSalary:employee.salary,taxes:0,netSalary:0,openingTaxableIncome:prior?.openingTaxableIncome??0,applyBasicDeduction:prior?.applyBasicDeduction??true};
     });
     if(await commit(rows=>[{id:crypto.randomUUID(),period,employeeEntries,employees:0,totalSalary:0,taxes:0,netPayout:0,status:'Ожидается'},...rows])){
-      track('payroll_created');setCreating(false);toast.success('Ведомость сохранена');
+      track('payroll_created',{employees:countOf(employees.length),total:countOf(payrolls.length+1)});setCreating(false);toast.success('Ведомость сохранена');
     }
   };
   const view=(record:PayrollRecord)=>{setSelected(record);setEntries((record.employeeEntries??[]).map(e=>({...e})));};

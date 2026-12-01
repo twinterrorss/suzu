@@ -49,7 +49,7 @@ export default function EmailVerification() {
       const { data, error } = await supabase.auth.verifyOtp({ email: targetEmail.trim(), token: otp.trim(), type: 'signup' });
       if (error) throw error;
       if (!data.user?.email_confirmed_at) { setIssue('Подтверждение ещё не завершено. Запросите новое письмо.'); return; }
-      track('email_confirmed');
+      track('email_confirmed', { method: 'code' });
       clearPendingVerification(authStorage());
       navigate(data.session ? '/dashboard' : '/signin', { replace: true });
     } catch (error) { setIssue(authErrorText(error, 'verification')); }

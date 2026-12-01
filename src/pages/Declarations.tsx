@@ -46,9 +46,10 @@ const FORM_HINTS: Record<FormCode, string> = {
   '100.00': 'За год · ТОО и АО на ОУР',
 };
 
-async function tracked(form: FormCode, saving: Promise<boolean>) {
+async function tracked(next: AnyDeclaration, saving: Promise<boolean>, before?: AnyDeclaration) {
   const saved = await saving;
-  if (saved) track('declaration_saved', { form });
+  const step = !before ? 'created' : next.status === before.status ? 'edited' : next.status === 'submitted' ? 'submitted' : 'reopened';
+  if (saved) track('declaration_saved', { form: next.form, kind: next.kind, step });
   return saved;
 }
 
@@ -86,10 +87,10 @@ const Declarations = () => {
           : !declaration ? <p role="alert">Декларация не найдена.</p>
           : declaration.form === FORM_910
             ? <Declaration910Editor key={declaration.id + declaration.updatedAt} declaration={declaration}
-                onSave={next => tracked(next.form, saveDeclarations(rows => rows.map(row => row.id === next.id ? { ...next, updatedAt: new Date().toISOString() } : row)))}
+                onSave={next => tracked(next, saveDeclarations(rows => rows.map(row => row.id === next.id ? { ...next, updatedAt: new Date().toISOString() } : row)), declaration)}
                 onDelete={remove} />
             : <DeclarationEditor key={declaration.id + declaration.updatedAt} declaration={declaration}
-                onSave={next => tracked(next.form, saveDeclarations(rows => rows.map(row => row.id === next.id ? { ...next, updatedAt: new Date().toISOString() } as AnyDeclaration : row)))}
+                onSave={next => tracked(next as AnyDeclaration, saveDeclarations(rows => rows.map(row => row.id === next.id ? { ...next, updatedAt: new Date().toISOString() } as AnyDeclaration : row)), declaration)}
                 onDelete={remove} />}
       </PageContainer>
     );
@@ -102,7 +103,7 @@ const Declarations = () => {
       : form === '300.00' ? { ...base, form, data: emptyData300(company, latest300(declarations)) }
       : form === '200.00' ? { ...base, form, data: emptyData200(company, year) }
       : { ...base, form, period: 1, data: emptyData100(company) };
-    if (await tracked(form, saveDeclarations(rows => [declaration, ...rows]))) {
+    if (await tracked(declaration, saveDeclarations(rows => [declaration, ...rows]))) {
       setCreating(false);
       navigate('/declarations/' + declaration.id);
     }

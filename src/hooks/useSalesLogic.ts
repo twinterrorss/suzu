@@ -1,5 +1,5 @@
 import {parseBusinessDate} from '@/utils/dates';
-import { track } from '@/lib/analytics';
+import { track, countOf, paidOrPending, yesNo } from '@/lib/analytics';
 import { useCollection } from '@/hooks/useCollection';
 
 import { useState, useMemo } from 'react';
@@ -119,7 +119,7 @@ export function useSalesLogic() {
         ...(saleDraft.contractId ? { contractId: saleDraft.contractId } : {}),
       }, vatRate);
       if (!(await setAllSales(sales => [saleToAdd, ...sales]))) return false;
-      track('sale_created');
+      track('sale_created', { status: paidOrPending(saleToAdd.status), payment: saleToAdd.paymentMethod === 'Наличные' ? 'cash' : 'bank', vat: vatRate, with_contract: yesNo(saleToAdd.contractId), total: countOf(allSales.length + 1) });
       toast.success('Продажа успешно добавлена');
     }
     setDialogOpen(false);

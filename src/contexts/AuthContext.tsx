@@ -38,7 +38,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
       owner.current = next?.user.id; setSession(next); setLoading(false);
       setPasswordRecovery(isPasswordRecoverySession(next));
-      if (confirmedByLink && next?.user.email_confirmed_at) { confirmedByLink = false; track('email_confirmed'); }
+      if (confirmedByLink && next?.user.email_confirmed_at) { confirmedByLink = false; track('email_confirmed', { method: 'link' }); }
       if (next?.user.email_confirmed_at) clearPendingVerification(authStorage());
     };
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, next) => {

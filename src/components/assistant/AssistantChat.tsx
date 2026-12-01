@@ -4,7 +4,7 @@ import { Bot, Loader2, RotateCcw, Send, Square, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
-import { sectionOf, track, trackFailure } from '@/lib/analytics';
+import { sectionOf, track, trackFailure, type HelpState } from '@/lib/analytics';
 import { useAuth } from '@/contexts/auth';
 import { useDemoMode } from '@/contexts/demo';
 import { supabase } from '@/integrations/supabase/client';
@@ -45,6 +45,7 @@ export default function AssistantChat() {
   const [statusError, setStatusError] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const discardRef = useRef(false);
+  const fromHelpRef = useRef(false);
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const canChat = !!user && !isDemo;
@@ -63,7 +64,7 @@ export default function AssistantChat() {
     return () => { cancelled = true; };
   }, [open, canChat, status]);
 
-  const send = useCallback(async (text: string) => {
+  const send = useCallback(async (text: string, suggested = false) => {
     const question = text.trim();
     if (!question || busy || !canChat) return;
     if (question.length > MAX_QUESTION_CHARS) { setError(`Сообщение длиннее ${MAX_QUESTION_CHARS} символов — сократите его.`); return; }
@@ -80,11 +81,12 @@ export default function AssistantChat() {
         apiUrl: apiUrl(), accessToken: await accessToken(), messages: history, page: location.pathname,
         signal: controller.signal, onDelta: delta => { answer += delta; show(); },
       });
-      track('ai_chat_question_sent', { section: sectionOf(location.pathname) });
+      track('ai_chat_question_sent', { section: sectionOf(location.pathname), source: suggested ? 'suggestion' : fromHelpRef.current ? 'help' : 'typed', turn: messages.length ? 'follow_up' : 'first' });
+      fromHelpRef.current = false;
       if (result.remaining !== null) setStatus(s => s && { ...s, remaining: result.remaining! });
     } catch (e) {
       if (!controller.signal.aborted) {
-        trackFailure(e);
+        trackFailure(e, 'ai_chat');
         setError(e instanceof Error ? e.message : 'ИИ чат недоступен');
         if (e instanceof AssistantError && e.remaining !== null) setStatus(s => s && { ...s, remaining: e.remaining! });
       }
@@ -102,7 +104,7 @@ export default function AssistantChat() {
     const onOpen = (event: Event) => {
       setOpen(true);
       const question = (event as CustomEvent<unknown>).detail;
-      if (typeof question === 'string' && question.trim()) setDraft(question);
+      if (typeof question === 'string' && question.trim()) { setDraft(question); fromHelpRef.current = true; }
       setTimeout(() => inputRef.current?.focus(), 50);
     };
     window.addEventListener(OPEN_ASSISTANT_EVENT, onOpen);
@@ -135,13 +137,13 @@ export default function AssistantChat() {
       <div ref={listRef} className="flex-1 space-y-3 overflow-y-auto px-4 py-3 text-sm leading-relaxed" aria-live="polite">
         {!canChat ? <div className="space-y-3 text-muted-foreground">
           <p>{isDemo ? 'В демо-режиме ИИ чат недоступен.' : 'ИИ чат доступен после входа в аккаунт.'}</p>
-          <p>Ответы на большинство вопросов есть в <Link to="/help" onClick={() => setOpen(false)} className="text-primary underline">центре помощи</Link>.</p>
+          <p>Ответы на большинство вопросов есть в <Link to="/help" state={{ helpFrom: 'chat', helpSection: sectionOf(location.pathname) } satisfies HelpState} onClick={() => setOpen(false)} className="text-primary underline">центре помощи</Link>.</p>
           {!isDemo && <div className="flex gap-2"><Button asChild size="sm"><Link to="/signin">Войти</Link></Button><Button asChild size="sm" variant="outline"><Link to="/signup">Создать аккаунт</Link></Button></div>}
         </div> : <>
           {messages.length === 0 && <div className="space-y-3">
             <p className="text-muted-foreground">Спросите, как сделать что-нибудь в Suzu или где найти нужный раздел. ИИ чат знает центр помощи, но не видит ваши данные.</p>
             <div className="flex flex-wrap gap-2">{SUGGESTIONS.map(question =>
-              <button key={question} type="button" disabled={busy || !!unavailable || !!exhausted} onClick={() => void send(question)}
+              <button key={question} type="button" disabled={busy || !!unavailable || !!exhausted} onClick={() => void send(question, true)}
                 className="rounded-full border px-3 py-1 text-left text-xs hover:bg-muted disabled:opacity-50">{question}</button>)}</div>
           </div>}
           {messages.map((message, index) => <div key={index} className={cn('flex', message.role === 'user' ? 'justify-end' : 'justify-start')}>
@@ -151,7 +153,7 @@ export default function AssistantChat() {
                 : <span className="inline-flex items-center gap-2 text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />Думаю…</span>}
             </div>
           </div>)}
-          {unavailable && <p className="rounded-md bg-amber-50 p-3 text-amber-900">ИИ чат ещё не настроен. Пока воспользуйтесь <Link to="/help" className="underline">центром помощи</Link>.</p>}
+          {unavailable && <p className="rounded-md bg-amber-50 p-3 text-amber-900">ИИ чат ещё не настроен. Пока воспользуйтесь <Link to="/help" state={{ helpFrom: 'chat', helpSection: sectionOf(location.pathname) } satisfies HelpState} className="underline">центром помощи</Link>.</p>}
           {statusError && !status && <p className="rounded-md bg-amber-50 p-3 text-amber-900">{statusError}</p>}
           {exhausted && <p className="rounded-md bg-amber-50 p-3 text-amber-900">Дневной лимит сообщений исчерпан. ИИ чат снова будет доступен завтра.</p>}
           {error && <p role="alert" className="rounded-md bg-red-50 p-3 text-red-800">{error}</p>}

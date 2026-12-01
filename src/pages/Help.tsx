@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom';
+import { Link, Navigate, useLocation, useNavigationType, useParams, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, Bot, ExternalLink, Search } from 'lucide-react';
 import Logo from '@/components/layout/Logo';
 import PageContainer from '@/components/layout/PageContainer';
@@ -7,8 +7,11 @@ import { OPEN_ASSISTANT_EVENT } from '@/components/assistant/events';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useAuth } from '@/contexts/auth';
+import { track, type HelpPlace, type HelpState } from '@/lib/analytics';
 import { useDemoMode } from '@/contexts/demo';
 import { HELP, HELP_ARTICLES, articlesForSection, findArticle, helpBlocks, searchHelp, type HelpArticle } from '@/content/help';
+
+const from = (helpFrom: HelpPlace): HelpState => ({ helpFrom });
 
 const askAssistant = (question?: string) => window.dispatchEvent(new CustomEvent(OPEN_ASSISTANT_EVENT, { detail: question }));
 
@@ -31,8 +34,8 @@ function HelpLayout({ children }: { children: ReactNode }) {
   </div>;
 }
 
-function ArticleLink({ article }: { article: HelpArticle }) {
-  return <Link to={`/help/${article.id}`} className="block rounded-md px-3 py-2 hover:bg-muted">
+function ArticleLink({ article, place }: { article: HelpArticle; place: HelpPlace }) {
+  return <Link to={`/help/${article.id}`} state={from(place)} className="block rounded-md px-3 py-2 hover:bg-muted">
     <span className="font-medium">{article.title}</span>
     <span className="block text-sm text-muted-foreground">{article.summary}</span>
   </Link>;
@@ -53,7 +56,7 @@ function ArticleView({ article }: { article: NonNullable<ReturnType<typeof findA
   const previous = HELP_ARTICLES[index - 1], next = HELP_ARTICLES[index + 1];
   const siblings = article.category.articles.filter(a => a.id !== article.id);
   return <article className="space-y-6">
-    <nav className="text-sm text-muted-foreground" aria-label="Путь"><Link to="/help" className="hover:underline">Помощь</Link> / {article.category.title}</nav>
+    <nav className="text-sm text-muted-foreground" aria-label="Путь"><Link to="/help" state={from('menu')} className="hover:underline">Помощь</Link> / {article.category.title}</nav>
     <div className="space-y-2">
       <h1 className="text-3xl font-bold tracking-tight">{article.title}</h1>
       <p className="text-lg text-muted-foreground">{article.summary}</p>
@@ -65,17 +68,22 @@ function ArticleView({ article }: { article: NonNullable<ReturnType<typeof findA
     </div>
     {siblings.length > 0 && <section className="space-y-2">
       <h2 className="text-lg font-semibold">Ещё в разделе «{article.category.title}»</h2>
-      <div className="grid gap-1 sm:grid-cols-2">{siblings.map(a => <ArticleLink key={a.id} article={a} />)}</div>
+      <div className="grid gap-1 sm:grid-cols-2">{siblings.map(a => <ArticleLink key={a.id} article={a} place="related" />)}</div>
     </section>}
     <div className="flex justify-between gap-4 border-t pt-4 text-sm">
-      {previous ? <Link to={`/help/${previous.id}`} className="inline-flex items-center gap-1 hover:underline"><ArrowLeft className="h-4 w-4" />{previous.title}</Link> : <span />}
-      {next && <Link to={`/help/${next.id}`} className="inline-flex items-center gap-1 text-right hover:underline">{next.title}<ArrowRight className="h-4 w-4" /></Link>}
+      {previous ? <Link to={`/help/${previous.id}`} state={from('next')} className="inline-flex items-center gap-1 hover:underline"><ArrowLeft className="h-4 w-4" />{previous.title}</Link> : <span />}
+      {next && <Link to={`/help/${next.id}`} state={from('next')} className="inline-flex items-center gap-1 text-right hover:underline">{next.title}<ArrowRight className="h-4 w-4" /></Link>}
     </div>
   </article>;
 }
 
+// Survives a remount of the page, so one visit is one event.
+let seenPage = '';
+
 export default function Help() {
   const { articleId } = useParams();
+  const location = useLocation();
+  const navigation = useNavigationType();
   const [query, setQuery] = useState('');
   const [params] = useSearchParams();
   const article = findArticle(articleId);
@@ -90,7 +98,18 @@ export default function Help() {
     return () => { document.title = previous; };
   }, [article]);
 
-  if (section.length === 1) return <Navigate to={`/help/${section[0].id}`} replace />;
+  // One event per page shown; the redirect below is not a page. The state names the place the reader came from.
+  const redirected = section.length === 1;
+  const state = location.state as Partial<HelpState> | null;
+  useEffect(() => {
+    if (redirected || seenPage === location.key) return;
+    seenPage = location.key;
+    // Going back or reloading shows a page that has been counted already.
+    if (navigation === 'POP' && location.key !== 'default') return;
+    track('help_opened', { article: article?.id ?? (articleId ? 'not-found' : 'help-center'), from: state?.helpFrom ?? 'other', section: state?.helpSection });
+  }, [redirected, navigation, location.key, article, articleId, state]);
+
+  if (redirected) return <Navigate to={`/help/${section[0].id}`} state={location.state} replace />;
 
   return <HelpLayout>
     <div className="grid gap-8 lg:grid-cols-[240px_minmax(0,1fr)]">
@@ -99,7 +118,7 @@ export default function Help() {
           {HELP.categories.map(category => <div key={category.id}>
             <p className="mb-1 font-semibold">{category.title}</p>
             <ul className="space-y-0.5 border-l">{category.articles.map(a => <li key={a.id}>
-              <Link to={`/help/${a.id}`} className={`-ml-px block border-l py-1 pl-3 hover:text-foreground ${a.id === articleId ? 'border-primary font-medium text-primary' : 'border-transparent text-muted-foreground'}`}>{a.title}</Link>
+              <Link to={`/help/${a.id}`} state={from('menu')} className={`-ml-px block border-l py-1 pl-3 hover:text-foreground ${a.id === articleId ? 'border-primary font-medium text-primary' : 'border-transparent text-muted-foreground'}`}>{a.title}</Link>
             </li>)}</ul>
           </div>)}
         </nav>
@@ -123,7 +142,7 @@ export default function Help() {
         {searching ? <section className="space-y-2" aria-live="polite">
           <h2 className="text-lg font-semibold">{results.length ? `Найдено: ${results.length}` : 'Ничего не найдено'}</h2>
           {results.length
-            ? <div className="rounded-lg border bg-background p-2">{results.map(a => <ArticleLink key={a.id} article={a} />)}</div>
+            ? <div className="rounded-lg border bg-background p-2">{results.map(a => <ArticleLink key={a.id} article={a} place="search" />)}</div>
             : <p className="text-muted-foreground">Попробуйте другое слово или <button type="button" className="text-primary underline" onClick={() => askAssistant(query.trim())}>спросите ИИ чат</button>.</p>}
         </section>
           : article ? <ArticleView article={article} />
@@ -131,12 +150,12 @@ export default function Help() {
             {articleId && <p className="rounded-md bg-amber-50 p-3 text-amber-900">Статья не найдена. Выберите тему ниже.</p>}
             {section.length > 1 && <section className="rounded-lg border border-primary/40 bg-background p-4">
               <h2 className="mb-2 px-3 text-lg font-semibold">По этому разделу</h2>
-              <div className="grid gap-1 sm:grid-cols-2">{section.map(a => <ArticleLink key={a.id} article={a} />)}</div>
+              <div className="grid gap-1 sm:grid-cols-2">{section.map(a => <ArticleLink key={a.id} article={a} place="list" />)}</div>
             </section>}
             <div className="grid gap-4 md:grid-cols-2">{HELP.categories.map(category =>
               <section key={category.id} className="rounded-lg border bg-background p-4">
                 <h2 className="mb-2 px-3 text-lg font-semibold">{category.title}</h2>
-                <div className="space-y-1">{category.articles.map(a => <ArticleLink key={a.id} article={a} />)}</div>
+                <div className="space-y-1">{category.articles.map(a => <ArticleLink key={a.id} article={a} place="list" />)}</div>
               </section>)}
             </div>
           </>}

@@ -1,5 +1,5 @@
 import {parseBusinessDate} from '@/utils/dates';
-import { track } from '@/lib/analytics';
+import { track, countOf, paidOrPending, yesNo } from '@/lib/analytics';
 import { useCollection } from '@/hooks/useCollection';
 import React, { useState } from 'react';
 import PageContainer from '@/components/layout/PageContainer';
@@ -54,7 +54,7 @@ const Expenses = () => {
     }, vatRate);
     
     if (!(await setExpenses(rows => editingExpense ? rows.map(row => row.id === editingExpense.id ? newExpense : row) : [newExpense, ...rows]))) return false;
-    if (!editingExpense) track('expense_created');
+    if (!editingExpense) track('expense_created', { status: paidOrPending(newExpense.status), vat: vatRate, with_contract: yesNo(newExpense.contractId), total: countOf(expenses.length + 1) });
     toast.success('Расход сохранён');
     setEditingExpense(null);
     return true;

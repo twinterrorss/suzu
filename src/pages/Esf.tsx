@@ -8,7 +8,7 @@ import EsfSendDialog from '@/components/esf/EsfSendDialog';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/auth';
 import { useDemoMode } from '@/contexts/demo';
-import { track } from '@/lib/analytics';
+import { track, countOf } from '@/lib/analytics';
 import { useCollection } from '@/hooks/useCollection';
 import type { Sale } from '@/hooks/useSalesLogic';
 import type { Contract } from '@/utils/contracts';
@@ -64,7 +64,7 @@ const EsfPage = () => {
       const stamped = { ...next, updatedAt: new Date().toISOString() };
       if (list.some(x => x.id !== next.id && x.num === next.num)) { toast.error(`ЭСФ с номером ${next.num} уже есть`); return false; }
       const ok = await saveList(rows => rows.some(x => x.id === next.id) ? rows.map(x => x.id === next.id ? stamped : x) : [stamped, ...rows]);
-      if (ok) { if (isNew) track('esf_created'); toast.success(isNew ? 'ЭСФ создан' : 'ЭСФ сохранён'); if (isNew) navigate('/esf/' + next.id, { replace: true }); }
+      if (ok) { if (isNew) track('esf_created', { customer: next.customerKind, source: next.saleId ? 'sale' : next.contractId ? 'contract' : 'manual', total: countOf(list.length + 1) }); toast.success(isNew ? 'ЭСФ создан' : 'ЭСФ сохранён'); if (isNew) navigate('/esf/' + next.id, { replace: true }); }
       return ok;
     };
     const remove = async () => {

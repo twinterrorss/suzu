@@ -14,7 +14,7 @@ import { Label } from '@/components/ui/label';
 import { useAuth } from '@/contexts/auth';
 import { Link, useSearchParams } from 'react-router-dom';
 
-const TABS = ['profile', 'company', 'security', 'audit'];
+const TABS = ['profile', 'company', 'security', 'privacy', 'audit'];
 
 const Settings = () => {
   const { user, profile, refreshProfile } = useAuth();
@@ -33,15 +33,16 @@ const Settings = () => {
         <div>
           <h1 className="text-3xl font-bold tracking-tight">Настройки</h1>
           <p className="text-muted-foreground mt-1">
-            Управление настройками системы и безопасности. <Link to="/privacy" className="underline">Аналитика и согласие</Link>
+            Управление настройками системы и безопасности
           </p>
         </div>
 
         <Tabs defaultValue={initialTab} className="space-y-4">
-          <TabsList>
+          <TabsList className="h-auto max-w-full flex-wrap justify-start">
             <TabsTrigger value="profile">Профиль</TabsTrigger>
             <TabsTrigger value="company">Компания</TabsTrigger>
             <TabsTrigger value="security">Безопасность</TabsTrigger>
+            <TabsTrigger value="privacy">Конфиденциальность</TabsTrigger>
             <TabsTrigger value="audit">Аудит</TabsTrigger>
           </TabsList>
 
@@ -114,6 +115,20 @@ const Settings = () => {
                   />
                 </div>
                 <Button disabled={busy} onClick={changePassword}>Изменить пароль</Button>
+              </CardContent>
+            </Card>
+          </TabsContent>
+
+          <TabsContent value="privacy">
+            <Card>
+              <CardHeader>
+                <CardTitle>Конфиденциальность</CardTitle>
+                <CardDescription>
+                  Какие действия отмечаются для аналитики, что не передаётся, и как разрешить или запретить отправку в этом браузере
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <Button asChild><Link to="/privacy">Открыть настройки аналитики</Link></Button>
               </CardContent>
             </Card>
           </TabsContent>

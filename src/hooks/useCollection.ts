@@ -55,7 +55,7 @@ export function useCollection<T>(name: string, demoRecords: T[] = []) {
       if (session.session?.user.id === owner) queryClient.setQueryData(key, { records, revision: data });
       return true;
     } catch (error) {
-      trackFailure(error);
+      trackFailure(error, name);
       toast.error(`Изменения не сохранены: ${errorMessage(error)}`);
       void queryClient.invalidateQueries({ queryKey: key });
       return false;

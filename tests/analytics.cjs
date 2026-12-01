@@ -4,6 +4,11 @@ require('./load.cjs');
 const A = require('../src/lib/analytics.ts');
 const { TAX_REGIMES, ENTITY_TYPES } = require('../src/lib/companyRequisites.ts');
 const { FORMS } = require('../src/utils/declarations/common.ts');
+const { DECLARATION_KINDS } = require('../src/utils/declarations/form910.ts');
+const { VAT_RATES } = require('../src/utils/vat.ts');
+const { CUSTOMER_KINDS } = require('../src/utils/esf.ts');
+const HELP = require('../src/content/help.json');
+const fs = require('node:fs');
 const flow = require('../src/lib/authFlow.ts');
 
 const memory = () => { const m = new Map(); return { getItem: k => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)), removeItem: k => m.delete(k), size: () => m.size }; };
@@ -58,8 +63,16 @@ test('analytics: only listed values leave the browser', () => {
     assert.equal(options.credentials, 'omit');
     assert.equal(options.referrerPolicy, 'no-referrer');
     assert.deepEqual(Object.keys(body).sort(), ['api_key', 'distinct_id', 'event', 'properties', 'timestamp']);
-    assert.deepEqual(body.properties, { $process_person_profile: false, $geoip_disable: true, $ip: '0.0.0.0' }, event);
+    assert.deepEqual(body.properties, { device: 'desktop', $process_person_profile: false, $geoip_disable: true, $ip: '0.0.0.0' }, event);
     for (const value of Object.values(secrets)) if (value !== 'x') assert.equal(options.body.includes(value), false, `${event}: ${value}`);
+  }
+  // Every declared value passes and nothing else does: the list is the contract.
+  for (const [event, rules] of Object.entries(A.EVENTS)) for (const [name, options] of Object.entries(rules)) for (const option of options) {
+    assert.match(option, /^[a-z0-9_.+-]{1,20}$/i, `${event}.${name}`);
+    const [{ body }] = browser({}, () => A.track(event, { [name]: option }));
+    assert.equal(body.properties[name], option);
+    const [bad] = browser({}, () => A.track(event, { [name]: option + ' Секрет' }));
+    assert.equal(bad.body.properties[name], undefined);
   }
   const [{ body }] = browser({}, () => A.track('requisites_saved', { tax_regime: 'simplified', entity_type: 'ip' }));
   assert.equal(body.properties.tax_regime, 'simplified');
@@ -73,6 +86,26 @@ test('analytics: the agreed list of events and the values match the app', () => 
   assert.deepEqual([...A.EVENTS.requisites_saved.tax_regime].sort(), Object.keys(TAX_REGIMES).sort());
   assert.deepEqual([...A.EVENTS.requisites_saved.entity_type].sort(), Object.keys(ENTITY_TYPES).sort());
   assert.deepEqual([...A.EVENTS.declaration_saved.form].sort(), Object.keys(FORMS).sort());
+  assert.deepEqual([...A.EVENTS.declaration_saved.kind].sort(), Object.keys(DECLARATION_KINDS).sort());
+  assert.deepEqual([...A.EVENTS.sale_created.vat].sort(), [...VAT_RATES].sort());
+  assert.deepEqual([...A.EVENTS.esf_created.customer].sort(), Object.keys(CUSTOMER_KINDS).sort());
+  const articles = HELP.categories.flatMap(category => category.articles.map(article => article.id));
+  assert.deepEqual([...A.EVENTS.help_opened.article].sort(), [...articles, 'help-center', 'not-found'].sort());
+  const source = fs.readdirSync('src', { recursive: true }).filter(file => /\.tsx?$/.test(file)).map(file => fs.readFileSync('src/' + file, 'utf8')).join('\n');
+  const collections = [...source.matchAll(/useCollection<[^(]*>\('([a-z_]+)'/g)].map(match => match[1]);
+  for (const name of new Set(collections)) assert.ok(A.EVENTS.action_failed.action.includes(name), name);
+});
+
+test('analytics: exact numbers become rough sizes', () => {
+  assert.deepEqual([0, 1, 2, 5, 6, 20, 21, 100, 101, 5000].map(A.countOf), ['1', '1', '2-5', '2-5', '6-20', '6-20', '21-100', '21-100', '100+', '100+']);
+  assert.deepEqual(['оплачено', 'Оплачен', 'ожидание', 'Не оплачен'].map(A.paidOrPending), ['paid', 'paid', 'pending', 'pending']);
+});
+
+test('analytics: consent to the shorter list does not cover the detailed one, an old refusal does', () => {
+  const old = value => { const storage = memory(); storage.setItem('suzu-analytics-consent', value); return storage; };
+  assert.equal(browser({ consent: null, localStorage: old('granted') }, () => { A.track('sale_created'); assert.equal(A.analyticsConsent(), null); }).length, 0);
+  assert.equal(browser({ consent: null, localStorage: old('denied') }, () => { A.track('sale_created'); assert.equal(A.analyticsConsent(), 'denied'); }).length, 0);
+  assert.equal(browser({ localStorage: old('denied') }, () => A.track('sale_created')).length, 1, 'a new answer replaces the old one');
 });
 
 test('analytics: section and error kind carry no details', () => {
@@ -86,9 +119,10 @@ test('analytics: section and error kind carry no details', () => {
   assert.equal(A.errorKind({ code: '40001' }), 'conflict');
   assert.equal(A.errorKind({ code: 'PT409' }), 'conflict');
   assert.equal(A.errorKind(null), 'server');
-  const [{ body, options }] = browser({ pathname: '/payroll' }, () => A.trackFailure({ code: '23514', message: 'Запись 990101300123' }));
+  const [{ body, options }] = browser({ pathname: '/payroll' }, () => A.trackFailure({ code: '23514', message: 'Запись 990101300123' }, 'payroll'));
   assert.equal(body.properties.section, 'payroll');
   assert.equal(body.properties.kind, 'validation');
+  assert.equal(body.properties.action, 'payroll');
   assert.equal(options.body.includes('990101300123'), false);
 });
 
@@ -97,7 +131,7 @@ test('analytics: failures never reach the app', async () => {
   browser({ fetchImpl: () => Promise.reject(new Error('offline')) }, () => A.track('sale_created'));
   await new Promise(resolve => setTimeout(resolve, 10));
   A.track('sale_created');
-  A.trackFailure(new Error('no window'));
+  A.trackFailure(new Error('no window'), 'sales');
 });
 
 test('analytics: only the confirmation link of a new account counts as confirmed', () => {
