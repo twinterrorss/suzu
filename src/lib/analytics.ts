@@ -48,7 +48,8 @@ export const EVENTS = {
   help_opened: { article: ARTICLES, from: PLACES, section: SECTIONS },
   ai_chat_question_sent: { section: SECTIONS, source: ['typed', 'suggestion', 'help'], turn: ['first', 'follow_up'] },
   action_failed: { section: SECTIONS, kind: ERROR_KINDS, action: ACTIONS },
-  page_viewed: { section: SECTIONS },
+  // PostHog's own name for a page view, so its web analytics and paths see it.
+  $pageview: { section: SECTIONS },
   record_saved: { entity: ENTITIES, change: ['created', 'updated', 'deleted'], count: COUNTS },
   file_exported: { section: SECTIONS, format: ['csv', 'xlsx', 'print', 'xml', 'json'] },
   esf_sent: { mode: ['send', 'status'], result: ['ok', 'failed'], total: COUNTS },
@@ -146,13 +147,18 @@ export function track(event: AnalyticsEvent, values: Record<string, string | nul
       const value = given[name];
       if (typeof value === 'string' && options.includes(value)) properties[name] = value;
     }
+    // The page as its section, e.g. https://suzu.kz/contracts: never a record ID or a query string.
+    const section = sectionOf(window.location.pathname);
+    const pathname = section === 'landing' ? '/' : '/' + section;
+    const origin = window.location.origin ?? '';
+    const page = { $current_url: origin + pathname, $pathname: pathname, $host: origin.replace(/^https?:\/\//, '') };
     void fetch(CAPTURE_URL, {
       method: 'POST', keepalive: true, credentials: 'omit', referrerPolicy: 'no-referrer',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         api_key: projectKey, event, distinct_id: id, timestamp: new Date().toISOString(),
         // No person profile, no location lookup, and a stub instead of the sender's address.
-        properties: { ...properties, $process_person_profile: false, $geoip_disable: true, $ip: '0.0.0.0' },
+        properties: { ...properties, ...page, $process_person_profile: false, $geoip_disable: true, $ip: '0.0.0.0' },
       }),
     }).catch(() => { /* offline or blocked: the event is lost on purpose */ });
   } catch { /* ignore */ }

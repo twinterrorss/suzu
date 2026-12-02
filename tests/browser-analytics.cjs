@@ -43,8 +43,10 @@ const { APP_URL, browserOptions, installMockNetwork, seedSession } = require('./
 
     // A page view carries the section only.
     await page.getByRole('link', { name: 'Сотрудники' }).first().click();
-    const view = await waitFor(e => e.event === 'page_viewed' && e.properties.section === 'employees', 'page_viewed employees');
-    assert.deepEqual(Object.keys(view.properties).sort(), ['$geoip_disable', '$ip', '$process_person_profile', 'demo', 'device', 'section']);
+    const view = await waitFor(e => e.event === '$pageview' && e.properties.section === 'employees', 'page_viewed employees');
+    assert.deepEqual(Object.keys(view.properties).sort(), ['$current_url', '$geoip_disable', '$host', '$ip', '$pathname', '$process_person_profile', 'demo', 'device', 'section']);
+    assert.equal(view.properties.$pathname, '/employees');
+    assert.equal(view.properties.$current_url, new URL(APP_URL).origin + '/employees');
     assert.equal(view.properties.demo, 'no');
 
     // Section search: where and whether it found something, not the words.
@@ -71,7 +73,7 @@ const { APP_URL, browserOptions, installMockNetwork, seedSession } = require('./
     await page.goto(APP_URL + '/sales?demo=1');
     const demo = await waitFor(e => e.event === 'demo_started', 'demo_started');
     assert.deepEqual([demo.properties.section, demo.properties.demo], ['sales', 'yes']);
-    await waitFor(e => e.event === 'page_viewed' && e.properties.section === 'sales' && e.properties.demo === 'yes', 'page_viewed in demo');
+    await waitFor(e => e.event === '$pageview' && e.properties.section === 'sales' && e.properties.demo === 'yes', 'page_viewed in demo');
 
     // Nothing typed or stored leaves the browser.
     const all = JSON.stringify(events);

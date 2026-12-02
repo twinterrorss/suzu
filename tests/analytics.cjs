@@ -20,7 +20,7 @@ function browser({ key = KEY, consent = 'granted', demo = false, pathname = '/sa
   const sent = [];
   const session = memory();
   if (demo) session.setItem('demoModeEnabled', '1');
-  globalThis.window = { localStorage, location: { search: '', pathname } };
+  globalThis.window = { localStorage, location: { search: '', pathname, origin: 'https://suzu.test' } };
   globalThis.sessionStorage = session;
   globalThis.fetch = fetchImpl ?? ((url, options) => { sent.push({ url, options, body: JSON.parse(options.body) }); return Promise.resolve({}); });
   try {
@@ -38,7 +38,7 @@ test('analytics: nothing is sent without a key, without consent or after a refus
   assert.equal(browser({ consent: null }, send).length, 0);
   assert.equal(browser({ consent: 'denied' }, send).length, 0);
   assert.equal(browser({}, send)[0].body.properties.demo, 'no');
-  assert.equal(browser({ demo: true }, () => A.track('page_viewed', { section: 'sales' }))[0].body.properties.demo, 'yes');
+  assert.equal(browser({ demo: true }, () => A.track('$pageview', { section: 'sales' }))[0].body.properties.demo, 'yes');
   assert.equal(browser({ demo: true }, () => A.track('signup_completed'))[0].body.properties.demo, 'no', 'registration is real even after the demo');
   assert.equal(browser({ demo: true }, () => A.track('signed_in'))[0].body.properties.demo, 'no');
 });
@@ -64,7 +64,7 @@ test('analytics: only listed values leave the browser', () => {
     assert.equal(options.credentials, 'omit');
     assert.equal(options.referrerPolicy, 'no-referrer');
     assert.deepEqual(Object.keys(body).sort(), ['api_key', 'distinct_id', 'event', 'properties', 'timestamp']);
-    assert.deepEqual(body.properties, { device: 'desktop', demo: 'no', $process_person_profile: false, $geoip_disable: true, $ip: '0.0.0.0' }, event);
+    assert.deepEqual(body.properties, { device: 'desktop', demo: 'no', $current_url: 'https://suzu.test/sales', $pathname: '/sales', $host: 'suzu.test', $process_person_profile: false, $geoip_disable: true, $ip: '0.0.0.0' }, event);
     for (const value of Object.values(secrets)) if (value !== 'x') assert.equal(options.body.includes(value), false, `${event}: ${value}`);
   }
   // Every declared value passes and nothing else does: the list is the contract.
@@ -84,7 +84,7 @@ test('analytics: only listed values leave the browser', () => {
 test('analytics: the agreed list of events and the values match the app', () => {
   assert.deepEqual(Object.keys(A.EVENTS), ['signup_completed', 'email_confirmed', 'requisites_saved', 'sale_created', 'expense_created', 'invoice_created',
     'payroll_created', 'declaration_saved', 'esf_created', 'help_opened', 'ai_chat_question_sent', 'action_failed',
-    'page_viewed', 'record_saved', 'file_exported', 'esf_sent', 'import_completed', 'search_used', 'signed_in', 'signed_out',
+    '$pageview', 'record_saved', 'file_exported', 'esf_sent', 'import_completed', 'search_used', 'signed_in', 'signed_out',
     'password_reset_requested', 'password_changed', 'profile_saved', 'demo_started', 'demo_exited']);
   assert.deepEqual([...A.EVENTS.requisites_saved.tax_regime].sort(), Object.keys(TAX_REGIMES).sort());
   assert.deepEqual([...A.EVENTS.requisites_saved.entity_type].sort(), Object.keys(ENTITY_TYPES).sort());
@@ -125,6 +125,9 @@ test('analytics: changes to a collection are counted by record id, without conte
   assert.equal(browser({}, () => A.trackRecordChanges('sales', before, before)).length, 0, 'saving without changes sends nothing');
   assert.equal(browser({}, () => A.trackRecordChanges('secret_collection', [], [{ id: 'x' }])).length, 0, 'unknown entities are not sent');
   const [exported] = browser({ pathname: '/contracts/8c1f' }, () => A.trackExport('print'));
+  assert.deepEqual([exported.body.properties.$current_url, exported.body.properties.$pathname], ['https://suzu.test/contracts', '/contracts'], 'the record ID is not in the address');
+  assert.equal(browser({ pathname: '/' }, () => A.track('signed_in'))[0].body.properties.$pathname, '/');
+  assert.equal(browser({ pathname: '/secret/990101300123' }, () => A.track('signed_in'))[0].body.properties.$pathname, '/other');
   assert.deepEqual([exported.body.event, exported.body.properties.section, exported.body.properties.format], ['file_exported', 'contracts', 'print']);
 });
 
