@@ -7,13 +7,14 @@ import {track, trackFailure} from '@/lib/analytics';
 import PageContainer from '@/components/layout/PageContainer';
 import AuditTrailViewer from '@/components/audit/AuditTrailViewer';
 import CompanyRequisitesForm from '@/components/settings/CompanyRequisitesForm';
+import AnalyticsPrivacy from '@/components/analytics/AnalyticsPrivacy';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useAuth } from '@/contexts/auth';
-import { Link, useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 
 const TABS = ['profile', 'company', 'security', 'privacy', 'audit'];
 
@@ -123,13 +124,13 @@ const Settings = () => {
           <TabsContent value="privacy">
             <Card>
               <CardHeader>
-                <CardTitle>Конфиденциальность</CardTitle>
+                <CardTitle>Аналитика</CardTitle>
                 <CardDescription>
                   Какие действия отмечаются для аналитики, что не передаётся, и как разрешить или запретить отправку в этом браузере
                 </CardDescription>
               </CardHeader>
               <CardContent>
-                <Button asChild><Link to="/privacy">Открыть настройки аналитики</Link></Button>
+                <AnalyticsPrivacy />
               </CardContent>
             </Card>
           </TabsContent>
