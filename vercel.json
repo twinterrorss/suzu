@@ -5,6 +5,7 @@
   "buildCommand": "npx --yes pnpm@11.25.0 run build",
   "outputDirectory": "dist",
   "rewrites": [
+    { "source": "/relay/e/", "destination": "https://eu.i.posthog.com/i/v0/e/" },
     { "source": "/(.*)", "destination": "/index.html" }
   ]
 }

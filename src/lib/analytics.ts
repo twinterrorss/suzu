@@ -1,10 +1,13 @@
-// Product analytics: a fixed list of events sent straight to the PostHog capture API (EU region).
+// Product analytics: a fixed list of events sent to the PostHog capture API (EU region) through this site's own
+// address (/relay/e/, proxied by deploy/Caddyfile, vercel.json and the dev server), so ad blockers that drop requests to
+// posthog.com do not lose them and PostHog does not see the visitor's IP.
 // There is no SDK, so nothing is collected automatically: no clicks, page addresses, form values or recordings.
 // An event leaves the browser only with a project key, the visitor's consent and outside demo mode, and every
 // property must be one of the values listed here, so amounts, names, IIN/BIN and typed text cannot get in.
 import { demoEnabled } from './demo';
 
-const CAPTURE_URL = 'https://eu.i.posthog.com/i/v0/e/';
+/** Same origin; the proxy forwards it to https://eu.i.posthog.com/i/v0/e/. */
+const CAPTURE_URL = '/relay/e/';
 // Version 2: the events became more detailed than the text people had agreed to. An earlier refusal still counts.
 const CONSENT_KEY = 'suzu-analytics-consent-2';
 const OLD_CONSENT_KEY = 'suzu-analytics-consent';

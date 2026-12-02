@@ -13,13 +13,18 @@ const helpKnowledge = (): Plugin => ({
   },
 });
 
+// Analytics relay, the same as in deploy/Caddyfile (see src/lib/analytics.ts).
+const analyticsRelay = { "/relay/e/": { target: "https://eu.i.posthog.com", changeOrigin: true, rewrite: () => "/i/v0/e/" } };
+
 // https://vitejs.dev/config/
 export default defineConfig({
   server: {
     host: "127.0.0.1",
     port: 8080,
     watch: { ignored: ['**/.local/**'] },
+    proxy: analyticsRelay,
   },
+  preview: { proxy: analyticsRelay },
   optimizeDeps: { entries: ['./index.html'] },
   plugins: [react(), helpKnowledge()],
   build: {

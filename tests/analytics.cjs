@@ -59,7 +59,7 @@ test('analytics: only listed values leave the browser', () => {
   const secrets = { amount: '1500000', email: 'person@example.test', iin: '990101300123', name: 'Иванов', section: '/contracts/8c1f', form: '910.00 ТОО Секрет', kind: 'Duplicate key 990101300123', tax_regime: 'Секрет', entity_type: '990101300123', $set: 'x' };
   for (const event of Object.keys(A.EVENTS)) {
     const [{ url, options, body }] = browser({}, () => A.track(event, secrets));
-    assert.equal(url, 'https://eu.i.posthog.com/i/v0/e/');
+    assert.equal(url, '/relay/e/', 'same origin, so ad blockers do not drop it');
     assert.equal(options.credentials, 'omit');
     assert.equal(options.referrerPolicy, 'no-referrer');
     assert.deepEqual(Object.keys(body).sort(), ['api_key', 'distinct_id', 'event', 'properties', 'timestamp']);

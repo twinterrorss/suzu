@@ -18,11 +18,30 @@ www.{$APP_HOST} {
         X-Frame-Options DENY
         Referrer-Policy strict-origin-when-cross-origin
         Permissions-Policy "camera=(), microphone=(), geolocation=()"
-        Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self'; connect-src 'self' https://{$API_HOST} https://eu.i.posthog.com wss://{$API_HOST} wss://127.0.0.1:13579; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+        Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self'; connect-src 'self' https://{$API_HOST} wss://{$API_HOST} wss://127.0.0.1:13579; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
         -Server
     }
     handle /healthz {
         respond "ok" 200
+    }
+    # Analytics (src/lib/analytics.ts): events reach PostHog through this site so ad blockers do not drop them.
+    # Only the capture endpoint, only POST, a small body, and without the visitor's IP or cookies.
+    @analytics {
+        method POST
+        path /relay/e/
+    }
+    handle @analytics {
+        request_body {
+            max_size 64KB
+        }
+        rewrite * /i/v0/e/
+        reverse_proxy https://eu.i.posthog.com {
+            header_up Host eu.i.posthog.com
+            header_up -X-Forwarded-For
+            header_up -X-Real-IP
+            header_up -Cookie
+            header_up -Referer
+        }
     }
     handle /assets/* {
         root * /srv
