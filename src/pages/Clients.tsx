@@ -2,6 +2,7 @@
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/auth';
 import { errorMessage } from '@/lib/errors';
+import { trackFailure, trackRecord } from '@/lib/analytics';
 import React, { useState } from "react";
 import PageContainer from "@/components/layout/PageContainer";
 import { Button } from "@/components/ui/button";
@@ -28,11 +29,12 @@ const Clients = () => {
     try {
       const { error } = await supabase.from('clients').delete().eq('id', clientToDelete.id).eq('user_id', user.id).select('id').single();
       if (error) throw error;
+    trackRecord('clients', 'deleted');
     toast.success('Клиент успешно удален');
     setRefresh(r => r + 1); // rely on fresh fetch
     setClientToDelete(null);
     setIsDeleteDialogOpen(false);
-    } catch(error) { toast.error(errorMessage(error)); } finally { setDeleting(false); }
+    } catch(error) { trackFailure(error, 'clients'); toast.error(errorMessage(error)); } finally { setDeleting(false); }
   };
   const handleDeleteClient = useDemoSaveBlocker()(handleDeleteClientLogic);
 

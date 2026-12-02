@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { CheckCircle2, KeyRound, Loader2, PlugZap, XCircle } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { useDemoMode } from '@/contexts/demo';
+import { countOf, track, trackFailure } from '@/lib/analytics';
 import { applyRemote, invoiceXml, type Esf, type EsfCompany } from '@/utils/esf';
 import { ESF_ENVIRONMENTS, proxyTransport, refreshInvoices, sendInvoices, type EsfEnvironment, type EsfSigner } from '@/utils/esfApi';
 import { chooseKey, NcaLayer, ncaLayerSigner, type KeyFile } from '@/utils/ncalayer';
@@ -57,6 +58,10 @@ export default function EsfSendDialog({ open, onOpenChange, mode, esfs, company,
     if (type === 'AUTH') setAuth(key); else setSign(key);
   });
   const run = () => step(mode === 'send' ? 'Подписываем и отправляем…' : 'Запрашиваем статус…', async () => {
+    try { await exchange(); track('esf_sent', { mode, result: 'ok', total: countOf(esfs.length) }); }
+    catch (e) { track('esf_sent', { mode, result: 'failed', total: countOf(esfs.length) }); trackFailure(e, 'esf_send'); throw e; }
+  });
+  const exchange = async () => {
     if (!layer || !auth || !sign) throw new Error('Подключите NCALayer и выберите оба ключа');
     if (!company.bin_iin) throw new Error('Укажите ИИН/БИН в реквизитах компании');
     try { localStorage.setItem(ENV_KEY, environment); } catch { /* remembering the server is optional */ }
@@ -74,7 +79,7 @@ export default function EsfSendDialog({ open, onOpenChange, mode, esfs, company,
     }
     setResults(updated);
     if (!(await onResults(updated))) throw new Error('Ответ ИС ЭСФ получен, но сохранить его не удалось. Обновите статус позже.');
-  });
+  };
 
   const keyRow = (type: 'AUTH' | 'SIGN', key: KeyFile | null) => (
     <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border p-3">

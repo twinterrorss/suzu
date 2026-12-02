@@ -1,4 +1,5 @@
 import type { Cell } from 'write-excel-file/universal';
+import { trackExport } from '@/lib/analytics';
 
 export type ExportCell = string | number | null | undefined;
 export interface ExportTable { title: string; headers: string[]; rows: ExportCell[][] }
@@ -17,6 +18,7 @@ export function downloadCsv(table: ExportTable) {
   };
   const text = '\uFEFF' + [table.headers, ...table.rows].map(row => row.map(cell).join(';')).join('\r\n');
   downloadBlob(new Blob([text], {type:'text/csv;charset=utf-8'}), fileName(table.title) + '.csv');
+  trackExport('csv');
 }
 /** Real OOXML workbook. Text stays text, including values that look like formulas. */
 export async function downloadExcel(table: ExportTable, dateColumns: number[] = []) {
@@ -38,6 +40,7 @@ export async function downloadExcel(table: ExportTable, dateColumns: number[] = 
   }));
   const blob = await writeExcelFile(rows, { sheet: 'Операции', columns, stickyRowsCount: 1 }).toBlob();
   downloadBlob(blob, fileName(table.title) + '.xlsx');
+  trackExport('xlsx');
 }
 /** Prints a complete HTML document through a hidden frame. `body` must already be escaped. */
 export function printHtml(title: string, body: string, page = 'A4 landscape') {
@@ -46,6 +49,7 @@ export function printHtml(title: string, body: string, page = 'A4 landscape') {
   frame.onload=()=>{frame.contentWindow?.focus();frame.contentWindow?.print();};
   frame.srcdoc=`<!doctype html><html lang="ru"><meta charset="utf-8"><title>${escapeHtml(title)}</title><style>@page{size:${page};margin:12mm}body{font:12px Arial,sans-serif}table{border-collapse:collapse;width:100%}td,th{border:1px solid #aaa;padding:6px;text-align:left;overflow-wrap:anywhere}tr{break-inside:avoid}thead{display:table-header-group}h2{font-size:14px;background:#222;color:#fff;padding:4px 8px;margin:16px 0 8px}.num{text-align:right;white-space:nowrap}</style>${body}</html>`;
   document.body.appendChild(frame);
+  trackExport('print');
   setTimeout(()=>frame.remove(),60000);
 }
 

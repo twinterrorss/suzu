@@ -1,5 +1,6 @@
 
 import { resetDemoMode } from '@/lib/demo';
+import { track } from '@/lib/analytics';
 import React, { useState, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -45,6 +46,7 @@ const SignIn = () => {
         return;
       }
 
+      track('signed_in');
       resetDemoMode();
       toast.success('Вы успешно вошли в систему');
       navigate('/dashboard', { replace: true });

@@ -1,4 +1,4 @@
-import { track, trackFailure, paidOrPending, yesNo } from "@/lib/analytics";
+import { track, trackFailure, trackRecord, paidOrPending, yesNo } from "@/lib/analytics";
 import { useDemoMode } from '@/contexts/demo';
 import { errorMessage } from '@/lib/errors';
 import { toast } from 'sonner';
@@ -70,6 +70,7 @@ const CreateInvoiceDialog: React.FC<Props> = ({ open, onOpenChange }) => {
     });
     if (error) throw error;
     track('invoice_created', { status: paidOrPending(status), vat: effectiveRate, with_due_date: yesNo(dueDate) });
+    trackRecord('invoices', 'created');
     setClientName("");
     setAmount("");
     setNumber("");

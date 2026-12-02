@@ -6,7 +6,7 @@ import { useAuth } from '@/contexts/auth';
 import { useDemoMode } from '@/contexts/demo';
 import { collectionKey } from '@/lib/queryKeys';
 import { errorMessage } from '@/lib/errors';
-import { trackFailure } from '@/lib/analytics';
+import { trackFailure, trackRecordChanges } from '@/lib/analytics';
 import type { Json } from '@/integrations/supabase/types';
 
 type StoredCollection<T> = { records: T[]; revision: number };
@@ -53,6 +53,7 @@ export function useCollection<T>(name: string, demoRecords: T[] = []) {
       if (error) throw error;
       const { data: session } = await supabase.auth.getSession();
       if (session.session?.user.id === owner) queryClient.setQueryData(key, { records, revision: data });
+      trackRecordChanges(name, current.records, records);
       return true;
     } catch (error) {
       trackFailure(error, name);

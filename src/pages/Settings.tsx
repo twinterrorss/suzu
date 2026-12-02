@@ -3,6 +3,7 @@ import {supabase} from '@/integrations/supabase/client';
 import {useDemoMode} from '@/contexts/demo';
 import {errorMessage} from '@/lib/errors';
 import {toast} from 'sonner';
+import {track, trackFailure} from '@/lib/analytics';
 import PageContainer from '@/components/layout/PageContainer';
 import AuditTrailViewer from '@/components/audit/AuditTrailViewer';
 import CompanyRequisitesForm from '@/components/settings/CompanyRequisitesForm';
@@ -24,8 +25,8 @@ const Settings = () => {
   const [fullName,setFullName]=useState('');
   const [currentPassword,setCurrentPassword]=useState('');const [newPassword,setNewPassword]=useState('');const [confirmation,setConfirmation]=useState('');const [busy,setBusy]=useState(false);
   useEffect(()=>{setFullName(profile?.full_name??'');},[profile]);
-  const saveProfile=async()=>{if(busy||!user)return;if(isDemo){toast.info('В демо-режиме изменения не сохраняются');return;}setBusy(true);try{const {error}=await supabase.from('profiles').upsert({id:user.id,full_name:fullName.trim(),updated_at:new Date().toISOString()});if(error)throw error;await refreshProfile();toast.success('Профиль сохранён');}catch(error){toast.error(errorMessage(error));}finally{setBusy(false);}};
-  const changePassword=async()=>{if(busy||!user?.email)return;if(isDemo){toast.info('В демо-режиме изменения не сохраняются');return;}if(!currentPassword||newPassword.length<8||newPassword!==confirmation){toast.error('Введите текущий пароль и два одинаковых новых пароля от 8 символов');return;}setBusy(true);try{const check=await supabase.auth.signInWithPassword({email:user.email,password:currentPassword});if(check.error)throw check.error;const {error}=await supabase.auth.updateUser({password:newPassword});if(error)throw error;setCurrentPassword('');setNewPassword('');setConfirmation('');toast.success('Пароль изменён');}catch(error){toast.error(errorMessage(error));}finally{setBusy(false);}};
+  const saveProfile=async()=>{if(busy||!user)return;if(isDemo){toast.info('В демо-режиме изменения не сохраняются');return;}setBusy(true);try{const {error}=await supabase.from('profiles').upsert({id:user.id,full_name:fullName.trim(),updated_at:new Date().toISOString()});if(error)throw error;await refreshProfile();track('profile_saved');toast.success('Профиль сохранён');}catch(error){trackFailure(error,'profile');toast.error(errorMessage(error));}finally{setBusy(false);}};
+  const changePassword=async()=>{if(busy||!user?.email)return;if(isDemo){toast.info('В демо-режиме изменения не сохраняются');return;}if(!currentPassword||newPassword.length<8||newPassword!==confirmation){toast.error('Введите текущий пароль и два одинаковых новых пароля от 8 символов');return;}setBusy(true);try{const check=await supabase.auth.signInWithPassword({email:user.email,password:currentPassword});if(check.error)throw check.error;const {error}=await supabase.auth.updateUser({password:newPassword});if(error)throw error;track('password_changed',{from:'settings'});setCurrentPassword('');setNewPassword('');setConfirmation('');toast.success('Пароль изменён');}catch(error){toast.error(errorMessage(error));}finally{setBusy(false);}};
 
   return (
     <PageContainer>

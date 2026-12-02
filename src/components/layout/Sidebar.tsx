@@ -22,6 +22,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Menu,
+  Import,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import HelpLink from './HelpLink';
@@ -45,6 +46,7 @@ const menuItems = [
   { name: 'Категории', href: '/categories', icon: Tag },
   { name: 'Инвентарь', href: '/inventory', icon: Package },
   { name: 'Доверенности', href: '/power-of-attorney', icon: FileCheck },
+  { name: 'Перенос из 1С', href: '/import', icon: Import },
   { name: 'Настройки', href: '/settings', icon: Settings },
 ];
 

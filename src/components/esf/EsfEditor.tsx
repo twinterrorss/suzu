@@ -5,6 +5,7 @@ import { AlertTriangle, Download, Plus, RefreshCw, Send, Trash2 } from 'lucide-r
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/auth';
 import { useDemoMode } from '@/contexts/demo';
+import { trackExport } from '@/lib/analytics';
 import {
   CUSTOMER_KINDS, ESF_STATUSES, PAYMENT_FORMS, TRU_ORIGINS, esfErrors, esfFileName, esfImportXml, esfTotals, esfWarnings, isoToDots, itemAmounts, newItem, normalizeEsf,
   type CustomerKind, type Esf, type EsfCompany, type EsfErrors, type EsfItem, type EsfStatus, type PaymentForm, type TruOrigin,
@@ -111,6 +112,7 @@ export default function EsfEditor({ esf, isNew, company, contracts, onSave, onDe
     const blob = new Blob([esfImportXml([next], company)], { type: 'application/xml;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement('a'); anchor.href = url; anchor.download = esfFileName(next); anchor.click();
+    trackExport('xml');
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
   const fillFromClient = (id: string) => {

@@ -21,6 +21,7 @@ const Reports = lazy(() => import("./pages/Reports"));
 const Employees = lazy(() => import("./pages/Employees"));
 const Payroll = lazy(() => import("./pages/Payroll"));
 const Settings = lazy(() => import("./pages/Settings"));
+const Import1C = lazy(() => import("./pages/Import1C"));
 const Categories = lazy(() => import("./pages/Categories"));
 const Inventory = lazy(() => import("./pages/Inventory"));
 const PowerOfAttorney = lazy(() => import("./pages/PowerOfAttorney"));
@@ -40,6 +41,7 @@ const Help = lazy(() => import("./pages/Help"));
 const EmailVerification = lazy(() => import("./pages/EmailVerification"));
 import { GoogleAnalytics } from "./components/analytics/GoogleAnalytics";
 import AnalyticsConsent from "./components/analytics/AnalyticsConsent";
+import PageViews from "./components/analytics/PageViews";
 import AssistantMount from "./components/assistant/AssistantMount";
 
 const queryClient = new QueryClient();
@@ -86,6 +88,7 @@ function App() {
                 <Route path="/goszakup" element={<ProtectedRoute><Goszakup /></ProtectedRoute>} />
                 <Route path="/chart-of-accounts" element={<ProtectedRoute><ChartOfAccounts /></ProtectedRoute>} />
                 <Route path="/settings" element={<ProtectedRoute><Settings /></ProtectedRoute>} />
+                <Route path="/import" element={<ProtectedRoute><Import1C /></ProtectedRoute>} />
                 <Route path="/categories" element={<ProtectedRoute><Categories /></ProtectedRoute>} />
                 <Route path="/tmz" element={<Navigate to="/inventory" replace />} />
                 <Route path="/inventory" element={<ProtectedRoute><Inventory /></ProtectedRoute>} />
@@ -95,6 +98,7 @@ function App() {
               </Routes></Suspense>
               <AssistantMount />
               <AnalyticsConsent />
+              <PageViews />
             </DemoModeProvider>
           </AuthProvider>
         </BrowserRouter>

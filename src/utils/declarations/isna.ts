@@ -6,6 +6,7 @@
 // Not confirmed by a sample and therefore not exported: kinds other than «очередная», form 100.00.
 // Confirmed only for entrepreneurs: `taxpayerType` of a legal entity, the rows of appendix 910.01.
 import { isoDay } from '../dates';
+import { trackExport } from '@/lib/analytics';
 import { isoToDots, type Company, type Declaration, type FormResult } from './common';
 import type { Data200 } from './form200';
 import type { Data300 } from './form300';
@@ -255,5 +256,6 @@ export function downloadIsna(fileName: string, content: Obj) {
   const blob = new Blob(['\uFEFF' + JSON.stringify(content, null, '\t')], { type: 'application/json;charset=utf-8' });
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement('a'); anchor.href = url; anchor.download = fileName; anchor.click();
+  trackExport('json');
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

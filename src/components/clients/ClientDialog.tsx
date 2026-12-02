@@ -1,6 +1,7 @@
 import {useAuth} from '@/contexts/auth';
 import { useDemoMode } from '@/contexts/demo';
 import { errorMessage } from '@/lib/errors';
+import { trackFailure, trackRecord } from '@/lib/analytics';
 import { toast } from 'sonner';
 
 import React, { useState, useEffect } from "react";
@@ -101,16 +102,18 @@ const ClientDialog: React.FC<Props> = ({ open, onClose, onSaved, initial }) => {
       // Edit
       const { error } = await supabase.from('clients').update(saveClient).eq('id', client.id).eq('user_id', user_id).select('id').single();
       if (error) throw error;
+      trackRecord('clients', 'updated');
     } else {
       // Add
       const { error } = await supabase.from('clients').insert([saveClient]).select('id').single();
       if (error) throw error;
+      trackRecord('clients', 'created');
     }
     setLoading(false);
     onSaved();
     onClose();
     toast.success('Клиент сохранён');
-    } catch (error) { toast.error(errorMessage(error)); } finally { setLoading(false); }
+    } catch (error) { trackFailure(error, 'clients'); toast.error(errorMessage(error)); } finally { setLoading(false); }
   }
 
   return (

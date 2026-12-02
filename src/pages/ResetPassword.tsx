@@ -1,3 +1,4 @@
+import { track } from '@/lib/analytics';
 import { useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
@@ -34,11 +35,13 @@ export default function ResetPassword() {
       if (canSetPassword) {
         const { error } = await supabase.auth.updateUser({ password });
         if (error) throw error;
+        track('password_changed', { from: 'reset' });
         toast.success('Пароль изменён');
         navigate('/dashboard', { replace: true });
       } else {
         const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo: `${window.location.origin}/reset-password` });
         if (error) throw error;
+        track('password_reset_requested');
         setMessage('Если аккаунт существует, письмо для восстановления отправлено. Проверьте также папку «Спам».');
       }
     } catch (error) { setIssue(authErrorText(error, 'recovery')); }

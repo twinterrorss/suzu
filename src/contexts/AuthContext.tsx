@@ -60,6 +60,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signOut = async () => {
     const { error } = await supabase.auth.signOut();
     if (error) { toast.error(errorMessage(error)); return; }
+    track('signed_out');
     await queryClient.cancelQueries(); queryClient.clear(); resetDemoMode(); setProfile(null); navigate('/signin');
   };
   return <AuthContext.Provider value={{ session, user: session?.user ?? null, profile, loading, passwordRecovery, authLinkError, signOut, refreshProfile }}>{children}</AuthContext.Provider>;

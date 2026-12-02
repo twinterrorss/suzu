@@ -31,15 +31,16 @@ function browser({ key = KEY, consent = 'granted', demo = false, pathname = '/sa
   return sent;
 }
 
-test('analytics: nothing is sent without a key, without consent, after a refusal or in the demo', () => {
+test('analytics: nothing is sent without a key, without consent or after a refusal; the demo is marked', () => {
   const send = () => A.track('sale_created');
   assert.equal(browser({ key: '' }, send).length, 0);
   assert.equal(browser({ key: 'phx_personalkey' }, send).length, 0, 'a personal key is refused');
   assert.equal(browser({ consent: null }, send).length, 0);
   assert.equal(browser({ consent: 'denied' }, send).length, 0);
-  assert.equal(browser({ demo: true }, send).length, 0);
-  assert.equal(browser({ demo: true }, () => A.track('signup_completed')).length, 1, 'registration is real even after the demo');
-  assert.equal(browser({}, send).length, 1);
+  assert.equal(browser({}, send)[0].body.properties.demo, 'no');
+  assert.equal(browser({ demo: true }, () => A.track('page_viewed', { section: 'sales' }))[0].body.properties.demo, 'yes');
+  assert.equal(browser({ demo: true }, () => A.track('signup_completed'))[0].body.properties.demo, 'no', 'registration is real even after the demo');
+  assert.equal(browser({ demo: true }, () => A.track('signed_in'))[0].body.properties.demo, 'no');
 });
 
 test('analytics: no ID exists before consent and refusing removes it', () => {
@@ -63,7 +64,7 @@ test('analytics: only listed values leave the browser', () => {
     assert.equal(options.credentials, 'omit');
     assert.equal(options.referrerPolicy, 'no-referrer');
     assert.deepEqual(Object.keys(body).sort(), ['api_key', 'distinct_id', 'event', 'properties', 'timestamp']);
-    assert.deepEqual(body.properties, { device: 'desktop', $process_person_profile: false, $geoip_disable: true, $ip: '0.0.0.0' }, event);
+    assert.deepEqual(body.properties, { device: 'desktop', demo: 'no', $process_person_profile: false, $geoip_disable: true, $ip: '0.0.0.0' }, event);
     for (const value of Object.values(secrets)) if (value !== 'x') assert.equal(options.body.includes(value), false, `${event}: ${value}`);
   }
   // Every declared value passes and nothing else does: the list is the contract.
@@ -82,7 +83,9 @@ test('analytics: only listed values leave the browser', () => {
 
 test('analytics: the agreed list of events and the values match the app', () => {
   assert.deepEqual(Object.keys(A.EVENTS), ['signup_completed', 'email_confirmed', 'requisites_saved', 'sale_created', 'expense_created', 'invoice_created',
-    'payroll_created', 'declaration_saved', 'esf_created', 'help_opened', 'ai_chat_question_sent', 'action_failed']);
+    'payroll_created', 'declaration_saved', 'esf_created', 'help_opened', 'ai_chat_question_sent', 'action_failed',
+    'page_viewed', 'record_saved', 'file_exported', 'esf_sent', 'import_completed', 'search_used', 'signed_in', 'signed_out',
+    'password_reset_requested', 'password_changed', 'profile_saved', 'demo_started', 'demo_exited']);
   assert.deepEqual([...A.EVENTS.requisites_saved.tax_regime].sort(), Object.keys(TAX_REGIMES).sort());
   assert.deepEqual([...A.EVENTS.requisites_saved.entity_type].sort(), Object.keys(ENTITY_TYPES).sort());
   assert.deepEqual([...A.EVENTS.declaration_saved.form].sort(), Object.keys(FORMS).sort());
@@ -101,18 +104,36 @@ test('analytics: exact numbers become rough sizes', () => {
   assert.deepEqual(['оплачено', 'Оплачен', 'ожидание', 'Не оплачен'].map(A.paidOrPending), ['paid', 'paid', 'pending', 'pending']);
 });
 
-test('analytics: consent to the shorter list does not cover the detailed one, an old refusal does', () => {
-  const old = value => { const storage = memory(); storage.setItem('suzu-analytics-consent', value); return storage; };
-  assert.equal(browser({ consent: null, localStorage: old('granted') }, () => { A.track('sale_created'); assert.equal(A.analyticsConsent(), null); }).length, 0);
-  assert.equal(browser({ consent: null, localStorage: old('denied') }, () => { A.track('sale_created'); assert.equal(A.analyticsConsent(), 'denied'); }).length, 0);
-  assert.equal(browser({ localStorage: old('denied') }, () => A.track('sale_created')).length, 1, 'a new answer replaces the old one');
+test('analytics: consent to a shorter list does not cover the current one, an old refusal does', () => {
+  for (const key of ['suzu-analytics-consent', 'suzu-analytics-consent-2']) {
+    const old = value => { const storage = memory(); storage.setItem(key, value); return storage; };
+    assert.equal(browser({ consent: null, localStorage: old('granted') }, () => { A.track('sale_created'); assert.equal(A.analyticsConsent(), null); }).length, 0, key);
+    assert.equal(browser({ consent: null, localStorage: old('denied') }, () => { A.track('sale_created'); assert.equal(A.analyticsConsent(), 'denied'); }).length, 0, key);
+    const storage = old('denied');
+    assert.equal(browser({ localStorage: storage }, () => A.track('sale_created')).length, 1, 'a new answer replaces the old one');
+    assert.equal(storage.getItem(key), null, 'the old answer is removed');
+  }
+});
+
+test('analytics: changes to a collection are counted by record id, without contents', () => {
+  const before = [{ id: 'a', amount: 1 }, { id: 'b', amount: 2 }, { id: 'c', amount: 3 }];
+  const after = [{ id: 'a', amount: 1 }, { id: 'b', amount: 20 }, { id: 'd', amount: 990101300123 }, { id: 'e', amount: 5 }];
+  const sent = browser({}, () => A.trackRecordChanges('sales', before, after));
+  assert.deepEqual(sent.map(s => [s.body.event, s.body.properties.entity, s.body.properties.change, s.body.properties.count]),
+    [['record_saved', 'sales', 'created', '2-5'], ['record_saved', 'sales', 'updated', '1'], ['record_saved', 'sales', 'deleted', '1']]);
+  assert.equal(sent.some(s => s.options.body.includes('990101300123')), false);
+  assert.equal(browser({}, () => A.trackRecordChanges('sales', before, before)).length, 0, 'saving without changes sends nothing');
+  assert.equal(browser({}, () => A.trackRecordChanges('secret_collection', [], [{ id: 'x' }])).length, 0, 'unknown entities are not sent');
+  const [exported] = browser({ pathname: '/contracts/8c1f' }, () => A.trackExport('print'));
+  assert.deepEqual([exported.body.event, exported.body.properties.section, exported.body.properties.format], ['file_exported', 'contracts', 'print']);
 });
 
 test('analytics: section and error kind carry no details', () => {
   assert.equal(A.sectionOf('/contracts/8c1f-record'), 'contracts');
   assert.equal(A.sectionOf('/esf/new'), 'esf');
   assert.equal(A.sectionOf('/unknown/990101300123'), 'other');
-  assert.equal(A.sectionOf('/'), 'other');
+  assert.equal(A.sectionOf('/'), 'landing');
+  assert.equal(A.sectionOf('/reset-password'), 'reset-password');
   assert.equal(A.errorKind(new TypeError('Failed to fetch')), 'network');
   assert.equal(A.errorKind({ code: '42501', message: 'secret' }), 'access');
   assert.equal(A.errorKind({ code: '23514', message: 'Запись 990101300123' }), 'validation');

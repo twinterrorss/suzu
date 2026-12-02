@@ -4,6 +4,7 @@ import { invoiceKey } from '@/lib/queryKeys';
 import { errorMessage } from '@/lib/errors';
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { trackFailure, trackRecord } from "@/lib/analytics";
 import { useDemoMode } from "@/contexts/demo";
 import { toast } from "@/hooks/use-toast";
 
@@ -91,6 +92,7 @@ const updateInvoiceStatus = async ({
     .update({ status })
     .eq("id", id).eq("user_id", userId).select("id").single();
   if (error) throw error;
+  trackRecord("invoices", "updated");
   return { id, status };
 };
 
@@ -114,6 +116,6 @@ export function useUpdateInvoiceStatus() {
       updateInvoiceStatus({ id, status, isDemo, userId: user?.id ?? "" }),
     onSuccess: () =>
       queryClient.invalidateQueries({ queryKey: invoiceKey(user?.id, isDemo) }),
-    onError: (error) => toast({ title: "Изменения не сохранены", description: errorMessage(error), variant: "destructive" }),
+    onError: (error) => { trackFailure(error, "invoice"); toast({ title: "Изменения не сохранены", description: errorMessage(error), variant: "destructive" }); },
   });
 }

@@ -7,7 +7,7 @@ import { OPEN_ASSISTANT_EVENT } from '@/components/assistant/events';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useAuth } from '@/contexts/auth';
-import { track, type HelpPlace, type HelpState } from '@/lib/analytics';
+import { track, yesNo, type HelpPlace, type HelpState } from '@/lib/analytics';
 import { useDemoMode } from '@/contexts/demo';
 import { HELP, HELP_ARTICLES, articlesForSection, findArticle, helpBlocks, searchHelp, type HelpArticle } from '@/content/help';
 
@@ -92,6 +92,13 @@ export default function Help() {
   const searching = query.trim().length > 1;
 
   useEffect(() => { setQuery(''); window.scrollTo({ top: 0 }); }, [articleId]);
+  // One event per search the reader stopped typing, not per key; the words themselves are not sent.
+  const found = results.length > 0;
+  useEffect(() => {
+    if (!searching) return;
+    const timer = setTimeout(() => track('search_used', { section: 'help', found: yesNo(found) }), 1500);
+    return () => clearTimeout(timer);
+  }, [query, searching, found]);
   useEffect(() => {
     const previous = document.title;
     document.title = article ? `${article.title} — помощь Suzu` : 'Центр помощи Suzu';
