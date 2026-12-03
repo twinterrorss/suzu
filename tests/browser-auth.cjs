@@ -60,6 +60,9 @@ const {APP_URL,browserOptions,installMockNetwork,seedSession}=require('./browser
     await page.waitForURL('**/signin');
     assert.equal(await page.evaluate(()=>sessionStorage.getItem('accounting-app.pending-verification')),null);
     // An unconfirmed account can reach resend again from sign-in, without knowing the URL.
+    // The URL changes before the lazy sign-in page replaces the verification page, which has its own
+    // email field: wait for the password field so the email lands on the sign-in form.
+    await page.getByLabel('Пароль',{exact:true}).waitFor();
     await page.getByLabel('Электронная почта',{exact:true}).fill(user.email);
     await page.getByLabel('Пароль',{exact:true}).fill('Test-password-123');
     await page.getByRole('button',{name:'Войти',exact:true}).click();
