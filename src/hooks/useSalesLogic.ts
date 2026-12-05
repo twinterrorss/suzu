@@ -18,6 +18,10 @@ export interface Sale extends VatFields {
   paymentMethod: 'Банк' | 'Наличные';
   /** Optional link to a contract with a buyer. */
   contractId?: string;
+  /** A buyer's debt on the day accounting started in Suzu (transferred from 1C): not income of the period. */
+  openingBalance?: true;
+  /** Reference of the 1C document the record was transferred from. */
+  source1c?: string;
 }
 
 const defaultPaymentMethod: Sale['paymentMethod'] = "Банк";

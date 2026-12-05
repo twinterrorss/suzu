@@ -63,8 +63,20 @@ export interface DumpDocument {
 export interface Balance { quantity: number; amount: number }
 
 export type MoneyChannel = 'bank' | 'cash' | 'card';
-/** Money moved on cash or bank accounts by one 1C document in one month (tenge, + in, − out). */
-export interface MoneyMove { recorder: string; recorderType: string; organization: string; channel: 'bank' | 'cash'; month: string; amount: number }
+/** Money moved on cash or bank accounts by one 1C document on one day (tenge, + in, − out). */
+export interface MoneyMove { recorder: string; recorderType: string; organization: string; channel: 'bank' | 'cash'; day: string; amount: number }
+/**
+ * Settlements with a counterparty: buyers (1210), suppliers (3310), advances received (3510) and paid (1610).
+ * Amounts are in our favour for receivable and advancePaid (debit minus credit) and in theirs for
+ * payable and advanceReceived (credit minus debit), by day (yyyy-mm-dd).
+ */
+export type DebtSide = 'receivable' | 'payable' | 'advanceReceived' | 'advancePaid';
+export interface DebtKey {
+  organization: string; side: DebtSide; counterparty: string; contract: string;
+  /** The settlement document, with its 1C type (e.g. РеализацияТоваровУслуг), when accounted by documents. */
+  document: string; documentType: string;
+  moves: Map<string, number>;
+}
 /** A bank or cash document: payment order, bank order, cash receipt or cash withdrawal order. */
 export interface DumpPayment {
   ref: string; type: string; channel: MoneyChannel; direction: 'in' | 'out';
@@ -107,10 +119,12 @@ export interface DumpData {
   /** Date of the last entry in the accounting register (yyyy-mm-dd), or null. */
   lastEntry: string | null;
   payments: DumpPayment[];
-  /** Movements on cash (1010) and bank (1030, 1040) accounts by `${organization}|${channel}`, then by month. */
+  /** Movements on cash (1010) and bank (1030, 1040) accounts by `${organization}|${channel}`, then by day. */
   money: Map<string, Map<string, number>>;
-  /** The same movements by document: `${recorder}|${organization}|${channel}|${month}`. */
+  /** The same movements by document: `${recorder}|${organization}|${channel}|${day}`. */
   moneyMoves: Map<string, MoneyMove>;
+  /** Settlement movements by `${organization}|${side}|${counterparty}|${contract}|${document}`. */
+  debts: Map<string, DebtKey>;
   /** By `${organization}|${month}|${person}`. */
   pay: Map<string, DumpPay>;
   people: Map<string, string>;
@@ -132,6 +146,10 @@ const round2 = (n: number) => Math.round(n * 100) / 100;
 
 /** Stock accounts: raw materials 1310, finished goods 1320, goods 1330, other stock 1350 (not the 1360 reserve or work in progress 1340). */
 const STOCK_ACCOUNTS = /^13[1235]/;
+
+/** Settlement accounts: buyers 1210, suppliers 3310, advances received 3510, advances paid 1610. */
+const debtSide = (code: string): DebtSide | null =>
+  code.startsWith('121') ? 'receivable' : code.startsWith('331') ? 'payable' : code.startsWith('351') ? 'advanceReceived' : code.startsWith('161') ? 'advancePaid' : null;
 
 /** Cash accounts 1010 and bank accounts 1030 (tenge) and 1040 (currency). */
 const moneyChannel = (code: string): MoneyChannel | null => code.startsWith('101') ? 'cash' : code.startsWith('103') || code.startsWith('104') ? 'bank' : null;
@@ -215,7 +233,7 @@ export async function readDump(blob: Blob, onProgress: Progress = () => {}): Pro
     organizations: [], counterparties: new Map(), contacts: new Map(), items: new Map(), employees: [], salaries: new Map(),
     contracts: new Map(), documents: [], vatRates: new Map(), stock: new Map(),
     settlements: { byDocument: new Map(), byContract: new Map() }, lastEntry: null,
-    payments: [], money: new Map(), moneyMoves: new Map(), pay: new Map(), people: new Map(), attorneys: [], invoices: [], otherDocuments,
+    payments: [], money: new Map(), moneyMoves: new Map(), debts: new Map(), pay: new Map(), people: new Map(), attorneys: [], invoices: [], otherDocuments,
   };
   const accounts = new Map<string, string>();
   const folders = new Map<string, string>();
@@ -384,21 +402,35 @@ export async function readDump(blob: Blob, onProgress: Progress = () => {}): Pro
                 data.stock.set(key, months);
               }
             } else if (moneyChannel(code) && day) {
-              const channel = moneyChannel(code) as 'bank' | 'cash', month = day.slice(0, 7);
+              const channel = moneyChannel(code) as 'bank' | 'cash';
               const key = `${organization}|${channel}`;
-              const months = data.money.get(key) ?? new Map<string, number>();
-              months.set(month, (months.get(month) ?? 0) + sign * amount);
-              data.money.set(key, months);
+              const days = data.money.get(key) ?? new Map<string, number>();
+              days.set(day, (days.get(day) ?? 0) + sign * amount);
+              data.money.set(key, days);
               const recorder = child(record, 'Recorder');
-              const moveKey = `${recorder?.text ?? ''}|${organization}|${channel}|${month}`;
-              const move = data.moneyMoves.get(moveKey) ?? { recorder: recorder?.text ?? '', recorderType: (recorder?.type ?? '').replace(/^DocumentRef\./, ''), organization, channel, month, amount: 0 };
+              const moveKey = `${recorder?.text ?? ''}|${organization}|${channel}|${day}`;
+              const move = data.moneyMoves.get(moveKey) ?? { recorder: recorder?.text ?? '', recorderType: (recorder?.type ?? '').replace(/^DocumentRef\./, ''), organization, channel, day, amount: 0 };
               move.amount += sign * amount;
               data.moneyMoves.set(moveKey, move);
-            } else if (code.startsWith('121') || code.startsWith('331')) {
-              for (const d of dimensions) {
-                if (!ref(d.text)) continue;
-                const map = d.type?.startsWith('DocumentRef.') ? data.settlements.byDocument : d.type === 'CatalogRef.ДоговорыКонтрагентов' ? data.settlements.byContract : null;
-                if (map) map.set(d.text, (map.get(d.text) ?? 0) + sign * amount);
+            } else {
+              if (code.startsWith('121') || code.startsWith('331')) {
+                for (const d of dimensions) {
+                  if (!ref(d.text)) continue;
+                  const map = d.type?.startsWith('DocumentRef.') ? data.settlements.byDocument : d.type === 'CatalogRef.ДоговорыКонтрагентов' ? data.settlements.byContract : null;
+                  if (map) map.set(d.text, (map.get(d.text) ?? 0) + sign * amount);
+                }
+              }
+              const side = debtSide(code);
+              if (side && day) {
+                const counterparty = dimensions.find(d => d.type === 'CatalogRef.Контрагенты' && ref(d.text))?.text ?? '';
+                const contract = dimensions.find(d => d.type === 'CatalogRef.ДоговорыКонтрагентов' && ref(d.text))?.text ?? '';
+                const document = dimensions.find(d => d.type?.startsWith('DocumentRef.') && ref(d.text));
+                const key = `${organization}|${side}|${counterparty}|${contract}|${document?.text ?? ''}`;
+                const debt = data.debts.get(key) ?? { organization, side, counterparty, contract, document: document?.text ?? '', documentType: (document?.type ?? '').replace(/^DocumentRef\./, ''), moves: new Map<string, number>() };
+                // In our favour for buyers and advances paid (debit), in theirs for suppliers and advances received (credit).
+                const favour = side === 'receivable' || side === 'advancePaid' ? sign : -sign;
+                debt.moves.set(day, (debt.moves.get(day) ?? 0) + favour * amount);
+                data.debts.set(key, debt);
               }
             }
           }
@@ -510,11 +542,18 @@ export function stockAt(data: Pick<DumpData, 'stock'>, organizations: ReadonlySe
   return result;
 }
 
-/** Money of the organizations on the channel at the end of the month (yyyy-mm), from the register. */
-export function moneyAt(data: Pick<DumpData, 'money'>, organizations: ReadonlySet<string>, channel: 'bank' | 'cash', month: string): number {
+/** Money of the organizations on the channel before the day `before` (yyyy-mm-dd), from the register; without `before`, all of it. */
+export function moneyAt(data: Pick<DumpData, 'money'>, organizations: ReadonlySet<string>, channel: 'bank' | 'cash', before?: string): number {
   let total = 0;
   for (const organization of organizations) {
-    for (const [m, amount] of data.money.get(`${organization}|${channel}`) ?? []) if (m <= month) total += amount;
+    for (const [day, amount] of data.money.get(`${organization}|${channel}`) ?? []) if (!before || day < before) total += amount;
   }
+  return Math.round(total * 100) / 100;
+}
+
+/** Balance of a settlement key before the day `before`; without `before`, at the end of the archive. */
+export function debtAt(debt: Pick<DebtKey, 'moves'>, before?: string): number {
+  let total = 0;
+  for (const [day, amount] of debt.moves) if (!before || day < before) total += amount;
   return Math.round(total * 100) / 100;
 }

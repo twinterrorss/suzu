@@ -5,7 +5,7 @@
 const { chromium } = require('playwright-core');
 const assert = require('node:assert/strict');
 const { APP_URL, browserOptions, installMockNetwork, seedSession } = require('./browser-support.cjs');
-const { archive, SALE1, SALE_CONTRACT, GOODS, PAY_IN, ATTORNEY } = require('./dump-archive.cjs');
+const { archive, SALE_CONTRACT, GOODS, ATTORNEY, ACT } = require('./dump-archive.cjs');
 
 (async () => {
   const browser = await chromium.launch(browserOptions);
@@ -48,53 +48,74 @@ const { archive, SALE1, SALE_CONTRACT, GOODS, PAY_IN, ATTORNEY } = require('./du
     await page.locator('input[type=file]').setInputFiles({ name: 'data_dump.zip', mimeType: 'application/zip', buffer });
     await page.getByRole('heading', { name: 'Что переносим' }).waitFor();
 
-    // The organization with the company BIN is chosen, together with its branch; stock at the last month with entries.
+    // The organization with the company BIN is chosen, together with its branch; accounting starts on 1 January of the last year with entries.
     assert.match(await page.getByLabel('Организация').locator('option:checked').textContent(), /Ромашка \(100740567355\)/);
     await page.getByText('Вместе с филиалами: Ромашка-Юг (филиал).').waitFor();
-    assert.equal(await page.getByLabel('Остатки товаров на конец месяца').inputValue(), '2018-03');
-    await page.getByLabel('Остатки товаров на конец месяца').fill('2017-12');
+    assert.equal(await page.getByLabel('Начало учёта в Suzu').inputValue(), '2018-01-01');
+    await page.getByText('Остатки товаров — на 31.03.2018', { exact: false }).waitFor();
+    await page.getByLabel('Начало учёта в Suzu').fill('2017-03-01');
+    await page.getByText('Долги на начало учёта: 2 к переносу, пропуск 1').waitFor();
     await page.getByText('Остатки товаров: 2 к переносу').waitFor();
     await page.getByText('Контрагенты: 2 к переносу, ошибок 1').waitFor();
-    await page.getByText('Продажи: 3 к переносу, пропуск 1').waitFor();
-    await page.getByText('Банк и касса: 6 к переносу, пропуск 1').waitFor();
-    await page.getByText('Зарплата: 1 к переносу, пропуск 1').waitFor();
+    await page.getByText('Продажи: 1 к переносу, пропуск 1').waitFor();
+    await page.getByText('Банк и касса: 4 к переносу').waitFor();
+    await page.getByText('Зарплата: 2 к переносу, пропуск 1').waitFor();
+    await page.getByText('не попадают: это доходы и расходы прошлых периодов', { exact: false }).waitFor();
     // The balances Suzu will show are those of 1C; documents with no place in Suzu are listed.
     await page.getByText(/касса 3\s000,00 ₸, банк 54\s660,00 ₸ — столько же покажет Suzu/).waitFor();
     await page.getByRole('heading', { name: 'Остаётся в 1С' }).waitFor();
     await page.getByText('Основные средства и НМА').waitFor();
 
     // The preview of a section explains each row.
+    await page.getByRole('tab', { name: 'Долги на начало учёта' }).click();
+    await page.getByRole('cell', { name: 'Долг покупателя: ТОО "Мир", Реализация РМШ-2 от 20.02.2017', exact: true }).waitFor();
     await page.getByRole('tab', { name: 'Продажи' }).click();
-    await page.getByRole('cell', { name: /Реализация РМШ-1 от 14\.01\.2017/ }).waitFor();
     await page.getByRole('cell', { name: 'Передача между головной организацией и филиалом', exact: true }).waitFor();
 
     // Employees are left out this time.
     await page.getByRole('checkbox', { name: /Сотрудники/ }).click();
     const button = page.getByRole('button', { name: /^Перенести \d+$/ });
-    assert.equal(await button.textContent(), 'Перенести 21');
+    assert.equal(await button.textContent(), 'Перенести 16');
     await button.click();
-    await page.getByText('Перенесено договоров: 2, контрагентов: 2, позиций номенклатуры: 2, продаж: 3, расходов: 3, операций по банку и кассе: 6, ведомостей: 1, доверенностей: 1, счетов на оплату: 1', { exact: false }).waitFor();
+    await page.getByText('Перенесено договоров: 2, контрагентов: 2, позиций номенклатуры: 2, долгов покупателей: 1, продаж: 1, долгов поставщикам: 1, операций по банку и кассе: 4, ведомостей: 2, доверенностей: 1', { exact: false }).waitFor();
 
     assert.deepEqual(saves, ['contracts', 'inventory', 'sales', 'expenses', 'transactions', 'payroll', 'powers_of_attorney']);
-    assert.deepEqual(invoices.map(i => [i.number, i.client, i.amount, i.status, i.user_id]), [['РМШ-1', 'ТОО "Мир"', 1160, 'Оплачен', identity.user.id]]);
-    const receipt = collections.transactions.find(t => t.source1c === `${PAY_IN}|bank`);
-    assert.deepEqual([receipt.date, receipt.amount, receipt.type, receipt.paymentMethod, receipt.category], ['20.01.2017', 1160, 'income', 'Банковский перевод', 'Продажи']);
-    assert.deepEqual(collections.payroll.map(p => [p.period, p.status, p.totalSalary]), [['Январь 2026', 'Ожидается', 100000]]);
-    assert.equal(collections.powers_of_attorney[0].source1c, ATTORNEY);
     assert.deepEqual(inserted.map(c => [c.name, c.bin_iin, c.user_id]), [['ТОО "Мир"', '100440010814', identity.user.id], ['ИП Сидоров', '760720402639', identity.user.id]]);
+    assert.deepEqual(invoices, [], 'the only invoice is dated before the start');
     const contract = collections.contracts.find(c => c.source1c === SALE_CONTRACT);
-    const sale = collections.sales.find(s => s.source1c === SALE1);
-    assert.deepEqual([sale.invoiceNumber, sale.date, sale.amount, sale.status, sale.vatRate, sale.contractId], ['РМШ-1', '14.01.2017', 1160, 'оплачено', '16', contract.id]);
-    assert.deepEqual(collections.inventory.find(i => i.source1c === GOODS), { id: collections.inventory.find(i => i.source1c === GOODS).id, code: '00000000033', name: 'Беляши', category: 'Выпечка', quantity: 85, price: 38, value: 3230, color: 'Не указан', status: 'В наличии', source1c: GOODS });
+    const debt = collections.sales.find(s => s.openingBalance);
+    assert.deepEqual([debt.invoiceNumber, debt.client, debt.amount, debt.status, debt.contractId], ['РМШ-2', 'ТОО "Мир"', 1120, 'ожидание', contract.id]);
+    const act = collections.sales.find(s => s.source1c === ACT);
+    assert.deepEqual([act.invoiceNumber, act.date, act.amount, act.vatRate, act.openingBalance], ['РМШ-1', '10.03.2017', 2320, '16', undefined]);
+    assert.deepEqual(collections.expenses.map(e => [e.title, e.amount, e.openingBalance]), [['Долг поставщику ИП Сидоров, Поступление РМШ-10 от 01.02.2017', 5000, true]]);
+    assert.deepEqual(collections.transactions.map(t => [t.date, t.amount, t.type]), [['01.03.2017', 3000, 'income'], ['01.03.2017', 101160, 'income'], ['01.03.2017', 47000, 'expense'], ['31.03.2017', 500, 'income']]);
+    assert.deepEqual(collections.payroll.map(p => [p.period, p.status, p.totalSalary]), [['Январь 2026', 'Ожидается', 300000], ['Март 2026', 'Ожидается', 90000]]);
+    assert.equal(collections.powers_of_attorney[0].source1c, ATTORNEY);
+    assert.deepEqual(collections.inventory.find(i => i.source1c === GOODS), { id: collections.inventory.find(i => i.source1c === GOODS).id, code: '00000000033', name: 'Беляши', category: 'Выпечка', quantity: 95, price: 38, value: 3610, color: 'Не указан', status: 'В наличии', source1c: GOODS });
 
     // After the transfer the same archive has nothing new except the employees left out.
     await page.getByText('Договоры: 0 к переносу').waitFor();
     await page.getByText('Сотрудники: 1 к переносу').waitFor();
-    await page.getByText('Счета на оплату: 0 к переносу, пропуск 1').waitFor();
+    // Another start day would double the balances: the earlier day is offered.
+    await page.getByLabel('Начало учёта в Suzu').fill('2017-01-01');
+    await page.getByText('Остатки денег и долгов уже перенесены на 01.03.2017', { exact: false }).waitFor();
+    await page.getByRole('button', { name: 'Выбрать 01.03.2017' }).click();
+    assert.equal(await page.getByLabel('Начало учёта в Suzu').inputValue(), '2017-03-01');
+    await page.getByText('Долги на начало учёта: 0 к переносу, пропуск 3').waitFor();
 
     // A file that is not a 1C archive is refused with an explanation.
     await page.locator('input[type=file]').setInputFiles({ name: 'other.zip', mimeType: 'application/zip', buffer: Buffer.from('not a zip') });
     await page.getByText('Файл не является ZIP-архивом', { exact: false }).waitFor();
+
+    // In «Продажи» the debt is marked and shown apart; reports and taxes leave it out.
+    await page.goto(APP_URL + '/sales');
+    await page.getByText('Долг на начало').first().waitFor();
+    await page.getByText('Долги покупателей на начало учёта').waitFor();
+    assert.match(await page.getByLabel('Общая сумма продаж').textContent(), /^2\s320 ₸$/);
+    await page.goto(APP_URL + '/reports');
+    await page.getByRole('heading', { name: 'Отчёты' }).waitFor();
+    await page.getByText('10.03.2017').waitFor();
+    assert.match(await page.locator('main').innerText(), /Продажи\n2\s320 ₸\nРасходы\n0 ₸/, 'the opening debts are not sales or expenses of the period');
 
     assert.deepEqual(unexpected, []);
     assert.deepEqual(blocked, []);

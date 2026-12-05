@@ -32,10 +32,11 @@ const ACTION_LABEL: Record<RowAction, string> = { add: 'Добавить', updat
 const ACTION_VARIANT: Record<RowAction, 'default' | 'secondary' | 'outline' | 'destructive'> = { add: 'default', update: 'secondary', skip: 'outline', error: 'destructive' };
 const SECTIONS = Object.keys(DUMP_SECTIONS) as DumpSection[];
 const TARGET: Record<DumpSection, string> = {
-  clients: '/clients', inventory: '/inventory', employees: '/employees', contracts: '/contracts', sales: '/sales', expenses: '/expenses',
+  clients: '/clients', inventory: '/inventory', employees: '/employees', contracts: '/contracts', debts: '/sales', sales: '/sales', expenses: '/expenses',
   transactions: '/transactions', payroll: '/payroll', attorneys: '/power-of-attorney', invoices: '/invoices',
 };
 const money = (n: number) => n.toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const dots = (iso: string) => iso.split('-').reverse().join('.');
 const PREVIEW_ROWS = 200;
 const CHUNK = 200;
 
@@ -48,7 +49,7 @@ const DumpImport = () => {
   const [fileName, setFileName] = useState('');
   const [progress, setProgress] = useState<{ done: number; total: number; stage: string } | null>(null);
   const [organization, setOrganization] = useState('');
-  const [stockMonth, setStockMonth] = useState('');
+  const [start, setStart] = useState('');
   const [selected, setSelected] = useState<Set<DumpSection>>(new Set(SECTIONS));
   const [view, setView] = useState<DumpSection>('clients');
   const [saving, setSaving] = useState(false);
@@ -91,7 +92,8 @@ const DumpImport = () => {
       const heads = headOrganizations(result);
       const own = heads.find(o => o.binIin && o.binIin === profile?.bin_iin) ?? heads[0];
       setOrganization(own?.ref ?? '');
-      setStockMonth((result.lastEntry ?? new Date().toISOString()).slice(0, 7));
+      // 1 January of the year of the last entries: all sales and payroll of that year come over for the annual declarations.
+      setStart(`${(result.lastEntry ?? new Date().toISOString()).slice(0, 4)}-01-01`);
       setData(result);
     } catch (error) {
       trackFailure(error, 'import');
@@ -103,12 +105,12 @@ const DumpImport = () => {
   };
 
   const plan: DumpPlan | null = useMemo(() => {
-    if (!data || !organization || !/^\d{4}-\d{2}$/.test(stockMonth)) return null;
+    if (!data || !organization || !/^\d{4}-\d{2}-\d{2}$/.test(start)) return null;
     return planDump(data, {
       clientBins: clientsQuery.data ?? new Set(), inventory, employees, contracts, sales, expenses,
       transactions, payroll, attorneys, invoices: invoicesQuery.data ?? [],
-    }, { organization, stockMonth, company: profile ?? {} });
-  }, [data, organization, stockMonth, clientsQuery.data, invoicesQuery.data, inventory, employees, contracts, sales, expenses, transactions, payroll, attorneys, profile]);
+    }, { organization, start, company: profile ?? {} });
+  }, [data, organization, start, clientsQuery.data, invoicesQuery.data, inventory, employees, contracts, sales, expenses, transactions, payroll, attorneys, profile]);
 
   const heads = data ? headOrganizations(data) : [];
   const group = data && organization ? data.organizations.filter(o => organizationGroup(data, organization).has(o.ref)) : [];
@@ -158,15 +160,21 @@ const DumpImport = () => {
         if (!await saveEmployees(current => [...current, ...employeeRows])) throw new Error('сотрудники не сохранены');
         report.push(`сотрудников: ${employeeRows.length}`);
       }
+      // Opening debts are saved with the sales and expenses, in one write per collection.
+      const debts = selected.has('debts') ? records(plan.debts) : [];
+      const debtSales = debts.flatMap(d => d.collection === 'sales' ? [d.record] : []).map(unlink);
+      const debtExpenses = debts.flatMap(d => d.collection === 'expenses' ? [d.record] : []).map(unlink);
       const saleRows = selected.has('sales') ? records(plan.sales).map(unlink) : [];
-      if (saleRows.length) {
-        if (!await saveSales(current => [...current, ...saleRows])) throw new Error('продажи не сохранены');
-        report.push(`продаж: ${saleRows.length}`);
+      if (saleRows.length || debtSales.length) {
+        if (!await saveSales(current => [...current, ...debtSales, ...saleRows])) throw new Error('продажи не сохранены');
+        if (debtSales.length) report.push(`долгов покупателей: ${debtSales.length}`);
+        if (saleRows.length) report.push(`продаж: ${saleRows.length}`);
       }
       const expenseRows = selected.has('expenses') ? records(plan.expenses).map(unlink) : [];
-      if (expenseRows.length) {
-        if (!await saveExpenses(current => [...current, ...expenseRows])) throw new Error('расходы не сохранены');
-        report.push(`расходов: ${expenseRows.length}`);
+      if (expenseRows.length || debtExpenses.length) {
+        if (!await saveExpenses(current => [...current, ...debtExpenses, ...expenseRows])) throw new Error('расходы не сохранены');
+        if (debtExpenses.length) report.push(`долгов поставщикам: ${debtExpenses.length}`);
+        if (expenseRows.length) report.push(`расходов: ${expenseRows.length}`);
       }
       const transactionRows = selected.has('transactions') ? records(plan.transactions) : [];
       if (transactionRows.length) {
@@ -258,9 +266,10 @@ const DumpImport = () => {
                 {chosen && profile?.bin_iin && chosen.binIin && chosen.binIin !== profile.bin_iin && <span className="block text-destructive">БИН/ИИН организации в 1С не совпадает с реквизитами вашей компании в Suzu.</span>}
               </label>
               <label className="space-y-1 text-sm">
-                <span className="font-medium">Остатки товаров на конец месяца</span>
-                <input type="month" className={nativeSelectClass} value={stockMonth} onChange={e => setStockMonth(e.target.value)} />
-                <span className="block text-muted-foreground">Обычно — месяц перед переходом в Suzu. Счета 1310, 1320, 1330 и 1350.</span>
+                <span className="font-medium">Начало учёта в Suzu</span>
+                <input type="date" className={nativeSelectClass} value={start} onChange={e => setStart(e.target.value)} />
+                <span className="block text-muted-foreground">Деньги и долги контрагентов переносятся остатками на начало этого дня, документы — с этой даты. Обычно это 1 января: тогда в Suzu будут все продажи и зарплата года для годовых деклараций.</span>
+                {plan?.stockDay && <span className="block text-muted-foreground">{`Остатки товаров — на ${dots(plan.stockDay)}, дату последних проводок в 1С: в Suzu хранится текущий остаток. Счета 1310, 1320, 1330 и 1350.`}</span>}
               </label>
             </div>
             {!ready && <p role="status" className="text-muted-foreground">Загружаем уже имеющиеся данные, чтобы не создать повторы…</p>}
@@ -275,11 +284,18 @@ const DumpImport = () => {
                     </label>
                   ))}
                 </fieldset>
+                {plan.previousStart !== null && (
+                  <p role="alert" className="text-sm text-destructive">
+                    {plan.previousStart ? `Остатки денег и долгов уже перенесены на ${dots(plan.previousStart)}. Чтобы они не задвоились, выберите ту же дату начала учёта.` : 'Остатки кассы и банка уже перенесены прежней версией переноса, без даты. Удалите записи «Начальный остаток» в «Транзакциях», чтобы перенести остатки на новую дату.'}
+                    {plan.previousStart && <Button variant="link" className="h-auto p-0 pl-1" onClick={() => setStart(plan.previousStart!)}>{`Выбрать ${dots(plan.previousStart)}`}</Button>}
+                  </p>
+                )}
+                {selected.has('debts') && counts.debts.add > 0 && <p className="text-sm text-muted-foreground">Долги на начало учёта переносятся неоплаченными продажами и расходами с пометкой «Долг на начало». В налоги, декларации и отчёты о доходах они не попадают: это доходы и расходы прошлых периодов. Авансы показаны в списке, но не переносятся.</p>}
                 {selected.has('sales') && !selected.has('contracts') && counts.contracts.add > 0 && <p className="text-sm text-muted-foreground">Без договоров продажи и расходы будут перенесены без привязки к договорам.</p>}
                 <p className="text-sm text-muted-foreground">Статус оплаты продаж и расходов определён по взаиморасчётам в 1С (счета 1210 и 3310). Строки с ошибками не переносятся.</p>
                 {plan.money && selected.has('transactions') && (
                   <p className="text-sm text-muted-foreground">
-                    {`Операции по банку и кассе берутся из проводок по счетам 1010, 1030 и 1040 в тенге. На конец ${plan.money.month.split('-').reverse().join('.')} в 1С: касса ${money(plan.money.cash)} ₸, банк ${money(plan.money.bank)} ₸ — столько же покажет Suzu`}
+                    {`Операции по банку и кассе берутся из проводок по счетам 1010, 1030 и 1040 в тенге. На ${dots(plan.money.day)} в 1С: касса ${money(plan.money.cash)} ₸, банк ${money(plan.money.bank)} ₸ — столько же покажет Suzu`}
                     {transactions.length ? ', если не считать операций, которые уже были в Suzu.' : '.'}
                   </p>
                 )}

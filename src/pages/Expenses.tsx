@@ -25,6 +25,10 @@ export interface Expense extends VatFields {
   status: 'оплачено' | 'ожидание';
   /** Optional link to a contract with a supplier. */
   contractId?: string;
+  /** A debt to a supplier on the day accounting started in Suzu (transferred from 1C): not an expense of the period. */
+  openingBalance?: true;
+  /** Reference of the 1C document the record was transferred from. */
+  source1c?: string;
 }
 
 const parseRuDate = parseBusinessDate;
@@ -49,6 +53,9 @@ const Expenses = () => {
   const handleAddExpense = async ({vatRate, ...expenseData}: Omit<Expense, 'id' | 'date' | 'vatRate' | 'vatAmount'> & {vatRate: VatRate}) => {
     const newExpense: Expense = withVat({
       id: editingExpense?.id ?? crypto.randomUUID(),
+      // The dialog does not show these: an edit must keep them (re-import and taxes depend on them).
+      ...(editingExpense?.source1c ? { source1c: editingExpense.source1c } : {}),
+      ...(editingExpense?.openingBalance ? { openingBalance: true as const } : {}),
       ...expenseData,
       date: editingExpense?.date ?? new Date().toLocaleDateString('ru-RU'),
     }, vatRate);
@@ -93,6 +100,7 @@ const Expenses = () => {
     {
       header: 'Название',
       accessorKey: 'title' as keyof Expense,
+      cell: (expense: Expense) => <span>{expense.title}{expense.openingBalance && <span className="ml-2 whitespace-nowrap rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-700">Долг на начало</span>}</span>,
     },
     {
       header: 'Категория',

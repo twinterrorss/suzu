@@ -14,7 +14,7 @@ const fields = obj => Object.entries(obj).map(([k, v]) => {
 const dataFile = (tag, objects) => `﻿<?xml version="1.0" encoding="UTF-8"?>\n<Data ${NS} Type="InfobaseData">${objects.map(o => `<DumpElement><cc:${tag}>${fields(o)}</cc:${tag}></DumpElement>`).join('\n')}</Data>`;
 
 const LLP = g(1), BRANCH = g(2), IP = g(3);
-const ACC = { 1330: g(101), 1360: g(102), 1210: g(103), 3310: g(104), 6010: g(105), 1030: g(106), 1040: g(107), 1010: g(108) };
+const ACC = { 1330: g(101), 1360: g(102), 1210: g(103), 3310: g(104), 6010: g(105), 1030: g(106), 1040: g(107), 1010: g(108), 3510: g(109) };
 const KZT = g(801), USD = g(802);
 const BUYER = g(201), SUPPLIER = g(202), FOREIGN = g(203);
 const GOODS = g(301), FLOUR = g(302), SERVICE = g(303), FOLDER = g(304);
@@ -133,10 +133,11 @@ function archive({ configuration = 'БухгалтерияДляКазахста
       { Ref: CARD, DeletionMark: 'false', Date: '2017-02-15T12:00:00', Number: 'РМШ00000001', Posted: 'true', ВидОперации: 'ОплатаПокупателя', Контрагент: { type: 'cc:CatalogRef.Контрагенты', value: BUYER }, Организация: LLP, СуммаДокумента: '700', ВалютаДокумента: KZT },
     ]),
     'Документ.НачислениеЗарплатыРаботникамОрганизаций': dataFile('DocumentObject.НачислениеЗарплатыРаботникамОрганизаций', [
-      { Ref: g(621), DeletionMark: 'false', Date: '2026-01-31T12:00:00', Number: 'РМШ00000001', Posted: 'true', Организация: LLP, ПериодРегистрации: '2026-01-01T00:00:00', Начисления: [{ Сотрудник: EMP, Физлицо: PERSON, Результат: '85000' }] },
+      { Ref: g(621), DeletionMark: 'false', Date: '2026-01-31T12:00:00', Number: 'РМШ00000001', Posted: 'true', Организация: LLP, ПериодРегистрации: '2026-01-01T00:00:00', Начисления: [{ Сотрудник: EMP, Физлицо: PERSON, Результат: '285000' }] },
       { Ref: g(622), DeletionMark: 'false', Date: '2026-01-31T12:00:00', Number: 'РМШ00000002', Posted: 'true', Организация: BRANCH, ПериодРегистрации: '2026-01-01T00:00:00', Начисления: [{ Сотрудник: EMP2, Физлицо: PERSON, Результат: '15000' }] },
       { Ref: g(623), DeletionMark: 'false', Date: '2017-05-31T12:00:00', Number: 'РМШ00000003', Posted: 'true', Организация: LLP, ПериодРегистрации: '2017-05-01T00:00:00', Начисления: [{ Сотрудник: EMP3, Физлицо: PERSON2, Результат: '70000' }] },
       { Ref: g(624), DeletionMark: 'false', Date: '2026-02-28T12:00:00', Number: 'РМШ00000004', Posted: 'false', Организация: LLP, ПериодРегистрации: '2026-02-01T00:00:00', Начисления: [{ Сотрудник: EMP, Физлицо: PERSON, Результат: '85000' }] },
+      { Ref: g(626), DeletionMark: 'false', Date: '2026-03-31T12:00:00', Number: 'РМШ00000005', Posted: 'true', Организация: LLP, ПериодРегистрации: '2026-03-01T00:00:00', Начисления: [{ Сотрудник: EMP, Физлицо: PERSON, Результат: '90000' }] },
     ]),
     'Документ.РасчетУдержанийРаботниковОрганизаций': dataFile('DocumentObject.РасчетУдержанийРаботниковОрганизаций', [
       { Ref: g(625), DeletionMark: 'false', Date: '2026-01-31T12:00:00', Number: 'РМШ00000001', Posted: 'true', Организация: LLP, ПериодРегистрации: '2026-01-01T00:00:00',
@@ -170,6 +171,9 @@ function archive({ configuration = 'БухгалтерияДляКазахста
       record('2017-01-14', { account: ACC[1210], dims: [['CatalogRef.Контрагенты', BUYER], ['CatalogRef.ДоговорыКонтрагентов', SALE_CONTRACT], ['DocumentRef.РеализацияТоваровУслуг', SALE1]] }, { account: ACC[6010] }, '1160'),
       record('2017-01-20', { account: ACC[1030] }, { account: ACC[1210], dims: [['CatalogRef.Контрагенты', BUYER], ['CatalogRef.ДоговорыКонтрагентов', SALE_CONTRACT], ['DocumentRef.РеализацияТоваровУслуг', SALE1]] }, '1160', { recorder: ['ПлатежноеПоручениеВходящее', PAY_IN] }),
       record('2017-02-20', { account: ACC[1210], dims: [['CatalogRef.Контрагенты', BUYER], ['CatalogRef.ДоговорыКонтрагентов', SALE_CONTRACT], ['DocumentRef.РеализацияТоваровУслуг', SALE2]] }, { account: ACC[6010] }, '1120', { org: BRANCH }),
+      // An advance from the buyer, and part of the purchase debt offset after March 1.
+      record('2017-02-25', { account: ACC[6010] }, { account: ACC[3510], dims: [['CatalogRef.Контрагенты', BUYER], ['CatalogRef.ДоговорыКонтрагентов', SALE_CONTRACT]] }, '700'),
+      record('2017-03-15', { account: ACC[3310], dims: [['CatalogRef.Контрагенты', SUPPLIER], ['CatalogRef.ДоговорыКонтрагентов', PURCHASE_CONTRACT], ['DocumentRef.ПоступлениеТоваровУслуг', PURCHASE]] }, { account: ACC[6010] }, '2000'),
       record('2018-03-31', { account: ACC[1330], dims: [['CatalogRef.Номенклатура', GOODS]] }, { account: ACC[6010] }, '380', { qtyDr: '10' }),
     ]),
   };

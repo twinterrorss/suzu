@@ -9,7 +9,10 @@ interface SalesSummaryCardsProps {
 
 const currency = (amount: number) => `${amount.toLocaleString('ru-RU', { maximumFractionDigits: 2 })} ₸`;
 
-export default function SalesSummaryCards({ sales, periodLabel }: SalesSummaryCardsProps) {
+export default function SalesSummaryCards({ sales: all, periodLabel }: SalesSummaryCardsProps) {
+  // Debts on the day accounting started are not sales of the period; what is still owed is shown apart.
+  const sales = all.filter(sale => !sale.openingBalance);
+  const openingDebt = all.filter(sale => sale.openingBalance && sale.status === 'ожидание').reduce((sum, sale) => sum + sale.amount, 0);
   const total = sales.reduce((sum, sale) => sum + sale.amount, 0);
   const paid = sales.filter(sale => sale.status === 'оплачено').reduce((sum, sale) => sum + sale.amount, 0);
   const pending = sales.filter(sale => sale.status === 'ожидание').reduce((sum, sale) => sum + sale.amount, 0);
@@ -33,6 +36,12 @@ export default function SalesSummaryCards({ sales, periodLabel }: SalesSummaryCa
               <span className="text-sm text-gray-600">Ожидающие оплаты</span>
               <span className="font-medium text-amber-600">{currency(pending)}</span>
             </div>
+            {openingDebt > 0 && (
+              <div className="flex justify-between items-center gap-3">
+                <span className="text-sm text-gray-600">Долги покупателей на начало учёта</span>
+                <span className="font-medium text-amber-600">{currency(openingDebt)}</span>
+              </div>
+            )}
           </div>
         </DashboardCard>
       </section>

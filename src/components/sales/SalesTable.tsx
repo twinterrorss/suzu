@@ -3,6 +3,7 @@ import React from 'react';
 import DataTable from '@/components/ui/DataTable';
 import { useNavigate } from 'react-router-dom';
 import { Edit, ReceiptText, Trash2 } from 'lucide-react';
+import { toast } from 'sonner';
 import { Sale } from '@/hooks/useSalesLogic';
 import { VAT_RATE_SHORT } from '@/utils/vat';
 
@@ -24,6 +25,7 @@ const SalesTable: React.FC<SalesTableProps> = ({
     {
       header: 'Номер счета',
       accessorKey: 'invoiceNumber' as keyof Sale,
+      cell: (sale: Sale) => <span>{sale.invoiceNumber}{sale.openingBalance && <span className="ml-2 whitespace-nowrap rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-700">Долг на начало</span>}</span>,
     },
     {
       header: 'Клиент',
@@ -73,7 +75,9 @@ const SalesTable: React.FC<SalesTableProps> = ({
     },
     {
       label: 'Выписать ЭСФ',
-      onClick: (sale: Sale) => navigate('/esf/new?sale=' + encodeURIComponent(sale.id)),
+      onClick: (sale: Sale) => sale.openingBalance
+        ? toast.info('Это долг покупателя на начало учёта: счёт-фактура по нему выписан до перехода в Suzu')
+        : navigate('/esf/new?sale=' + encodeURIComponent(sale.id)),
       icon: <ReceiptText className="h-4 w-4" />
     },
     {
