@@ -22,7 +22,12 @@ export interface Sale extends VatFields {
   openingBalance?: true;
   /** Reference of the 1C document the record was transferred from. */
   source1c?: string;
+  /** Goods returned by the buyer: reduces income and VAT (see lib/returns). */
+  isReturn?: true;
 }
+
+/** An unticked «Возврат» leaves no flag on the record. */
+const withoutFalseReturn = (sale: Sale): Sale => { if (sale.isReturn) return sale; const { isReturn: _drop, ...rest } = sale; void _drop; return rest; };
 
 const defaultPaymentMethod: Sale['paymentMethod'] = "Банк";
 const defaultStatus: Sale['status'] = "ожидание";
@@ -103,11 +108,11 @@ export function useSalesLogic() {
 
     if (isEditing && editingSale) {
       if (!(await setAllSales(sales =>
-        sales.map(sale => sale.id === editingSale.id ? withVat({
+        sales.map(sale => sale.id === editingSale.id ? withoutFalseReturn(withVat({
           ...editingSale,
           ...saleDraft,
           amount: Number(saleDraft.amount),
-        } as Sale, vatRate) : sale
+        } as Sale, vatRate)) : sale
       )))) return false;
       toast.success('Продажа успешно обновлена');
     } else {
@@ -121,6 +126,7 @@ export function useSalesLogic() {
         status: saleDraft.status as Sale['status'],
         paymentMethod: saleDraft.paymentMethod as Sale['paymentMethod'],
         ...(saleDraft.contractId ? { contractId: saleDraft.contractId } : {}),
+        ...(saleDraft.isReturn ? { isReturn: true as const } : {}),
       }, vatRate);
       if (!(await setAllSales(sales => [saleToAdd, ...sales]))) return false;
       track('sale_created', { status: paidOrPending(saleToAdd.status), payment: saleToAdd.paymentMethod === 'Наличные' ? 'cash' : 'bank', vat: vatRate, with_contract: yesNo(saleToAdd.contractId), total: countOf(allSales.length + 1) });

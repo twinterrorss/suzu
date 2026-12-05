@@ -17,6 +17,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { supabase } from "@/integrations/supabase/client";
 import { nativeSelectClass } from '@/components/ui/native-controls';
+import { clientIdError, isNonresident } from '@/lib/clients';
 
 type Client = {
   id?: string;
@@ -29,6 +30,8 @@ type Client = {
   address?: string | null;
   notes?: string | null;
   other_type?: string | null;
+  country?: string;
+  foreign_tax_id?: string;
 };
 
 interface Props {
@@ -62,7 +65,12 @@ const ClientDialog: React.FC<Props> = ({ open, onClose, onSaved, initial }) => {
   );
   const { isDemo } = useDemoMode();
   const {user:currentUser}=useAuth();
-  useEffect(() => { if (open) setClient(initial ? {...initial} : { type: 'too', name: '', bin_iin: '', other_type: '' }); }, [open, initial]);
+  const [nonresident, setNonresident] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    setClient(initial ? {...initial} : { type: 'too', name: '', bin_iin: '', other_type: '' });
+    setNonresident(Boolean(initial && isNonresident(initial)));
+  }, [open, initial]);
   const [loading, setLoading] = useState(false);
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
@@ -75,7 +83,9 @@ const ClientDialog: React.FC<Props> = ({ open, onClose, onSaved, initial }) => {
     if (loading) return;
     const owner=currentUser?.id;
     if (isDemo) { toast.info('В демо-режиме изменения не сохраняются'); return; }
-    if (!client.name.trim() || !/^\d{12}$/.test(client.bin_iin)) { toast.error('Укажите имя и БИН/ИИН из 12 цифр'); return; }
+    const idError = clientIdError({ ...client, bin_iin: client.bin_iin.trim() }, nonresident);
+    if (!client.name.trim()) { toast.error('Укажите название или ФИО'); return; }
+    if (idError) { toast.error(idError); return; }
     setLoading(true);
     try {
 
@@ -89,6 +99,9 @@ const ClientDialog: React.FC<Props> = ({ open, onClose, onSaved, initial }) => {
 
     const saveClient = {
       ...client,
+      bin_iin: client.bin_iin.trim(),
+      country: nonresident ? client.country! : 'KZ',
+      foreign_tax_id: nonresident ? (client.foreign_tax_id ?? '').trim() : '',
       other_type: client.other_type ?? '',
       user_id,
       updated_at: new Date().toISOString()
@@ -163,17 +176,46 @@ const ClientDialog: React.FC<Props> = ({ open, onClose, onSaved, initial }) => {
               placeholder="Название организации или ФИО"
             />
           </div>
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={nonresident}
+              onChange={e => { setNonresident(e.target.checked); setClient(prev => ({ ...prev, country: e.target.checked ? (isNonresident(prev) ? prev.country : '') : 'KZ' })); }}
+            />
+            Нерезидент Казахстана
+          </label>
           <div>
             <Label htmlFor="bin_iin">БИН / ИИН</Label>
             <Input
               id="bin_iin"
               name="bin_iin"
-              required
+              required={!nonresident}
               value={client.bin_iin}
               onChange={handleChange}
-              placeholder="БИН или ИИН"
+              inputMode="numeric"
+              placeholder={nonresident ? 'Только если зарегистрирован в РК' : 'БИН или ИИН'}
             />
           </div>
+          {nonresident && (
+            <div className="grid grid-cols-[8rem_1fr] gap-2">
+              <div>
+                <Label htmlFor="country">Код страны</Label>
+                <Input
+                  id="country"
+                  name="country"
+                  required
+                  maxLength={2}
+                  value={client.country ?? ''}
+                  onChange={e => setClient(prev => ({ ...prev, country: e.target.value.toUpperCase().replace(/[^A-Z]/g, '') }))}
+                  placeholder="RU"
+                />
+              </div>
+              <div>
+                <Label htmlFor="foreign_tax_id">Налоговый номер в стране регистрации</Label>
+                <Input id="foreign_tax_id" name="foreign_tax_id" maxLength={50} value={client.foreign_tax_id ?? ''} onChange={handleChange} placeholder="ИНН, УНП и т. п." />
+              </div>
+            </div>
+          )}
           <div>
             <Label htmlFor="contact_person">Контактное лицо</Label>
             <Input

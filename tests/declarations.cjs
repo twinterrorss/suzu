@@ -210,3 +210,23 @@ test('100.00 and 100.01: income and deductions from the ledger, carried losses, 
   assert.match(build({},{...IP,tax_regime:'general'}).errors.join(' '),/220\.00/);
   assert.equal(build({otherIncome:-5}).inputErrors,1);
 });
+
+test('300.00 and 100.00: import VAT goes to 300.00.016 and offset, not to expenses; returns reduce turnover',()=>{
+  const {signed}=require('../src/lib/returns.ts');
+  const sales=[V.withVat({date:'2026-10-05',amount:11600},'16'),{...V.withVat({date:'2026-10-20',amount:1160},'16'),isReturn:true}].map(signed);
+  const expenses=[V.withVat({date:'2026-10-10',amount:580},'16'),{date:'2026-10-12',amount:1600,importVat:true,customsValue:10000},{date:'2026-10-12',amount:700,...V.withVat({date:'',amount:700},'none'),date:'2026-10-12'}];
+  const r=D300.build300({declaration:decl('300.00',4,{...D300.emptyData300(LLP_VAT,{vatCertSeries:'60001',vatCertNumber:'0012345'}),...common}),company:LLP_VAT,sales,expenses});
+  assert.deepEqual(r.errors,[]);
+  assert.deepEqual([cell(r,'300.00.001',0),cell(r,'300.00.001',1)],[9000,1440],'the return reduces the turnover and the VAT');
+  assert.deepEqual([cell(r,'300.00.016',0),cell(r,'300.00.016',1)],[10000,1600]);
+  assert.equal(cell(r,'300.00.013',1),80);
+  assert.equal(cell(r,'300.00.021'),11200);
+  assert.equal(cell(r,'300.00.023',1),1680);
+  assert.doesNotMatch(r.warnings.join(' '),/Расходов без указанной ставки/);
+  // For income tax import VAT taken to offset is not an expense.
+  const {ledger100}=require('../src/utils/declarations/form100.ts');
+  const payer=ledger100({year:2026,vatPayer:true,sales,expenses,payrolls:[]});
+  const nonPayer=ledger100({year:2026,vatPayer:false,sales,expenses,payrolls:[]});
+  assert.deepEqual([payer.salesIncome,nonPayer.salesIncome],[900000n,900000n]);
+  assert.deepEqual([payer.purchases,nonPayer.purchases],[120000n,288000n],'a non-payer keeps import VAT in the cost');
+});

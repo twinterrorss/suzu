@@ -8,8 +8,8 @@
 // place in Suzu is listed in `notTransferred`. Pure functions, testable without a browser.
 import { vatFromGross, type VatRate } from '../vat';
 import { newContract, type Contract, type ContractRequisites } from '../contracts';
-import { clientType, nameKey, type ClientRecord, type EmployeeRecord, type InventoryRecord, type PlannedRow } from './excel';
-import { debtAt, moneyAt, stockAt, type DebtKey, type DumpData, type DumpDocument, type DumpDocumentLine, type DumpPayment } from './dump';
+import { clientType, nameKey, nonresidentKey, type ClientRecord, type EmployeeRecord, type InventoryRecord, type PlannedRow } from './excel';
+import { basicDeductionAt, debtAt, moneyAt, stockAt, type DebtKey, type DumpData, type DumpDocument, type DumpDocumentLine, type DumpPayment } from './dump';
 import { calculateKazakhstanTaxes } from '../kazakhstanTaxCalculations';
 import { MONTHS, payrollPeriod, recalculatePayrolls, type EmployeeSalaryEntry, type PayrollRecord } from '../payroll';
 import { isSupportedTaxYear, SUPPORTED_YEARS_LABEL } from '@/lib/taxYears';
@@ -22,7 +22,7 @@ export const DUMP_SECTIONS: Record<DumpSection, string> = {
 
 export interface Source1c { source1c?: string }
 /** A debt on the day accounting starts in Suzu: not income or an expense of the period, so taxes leave it out. */
-export interface OpeningBalance { openingBalance?: true }
+export interface OpeningBalance { openingBalance?: true; /** A return from the buyer or to the supplier (see lib/returns). */ isReturn?: true }
 export interface SaleRecord extends Source1c, OpeningBalance {
   id: string; invoiceNumber: string; client: string; date: string; amount: number;
   status: 'оплачено' | 'ожидание'; paymentMethod: 'Банк' | 'Наличные'; vatRate?: VatRate; vatAmount?: number; contractId?: string;
@@ -30,6 +30,8 @@ export interface SaleRecord extends Source1c, OpeningBalance {
 export interface ExpenseRecord extends Source1c, OpeningBalance {
   id: string; title: string; category: string; date: string; amount: number;
   status: 'оплачено' | 'ожидание'; vatRate?: VatRate; vatAmount?: number; contractId?: string;
+  /** Import VAT paid at customs or for import from the EAEU (see utils/vat): customsValue is its base. */
+  importVat?: true; customsValue?: number;
 }
 /** An opening debt of a buyer (a sale) or to a supplier (an expense). */
 export type DebtRecord = { collection: 'sales'; record: SaleRecord } | { collection: 'expenses'; record: ExpenseRecord };
@@ -47,7 +49,8 @@ export interface InvoiceRow {
   vat_rate?: VatRate; vat_amount?: number; source1c: string;
 }
 export type DumpInventory = InventoryRecord & Source1c;
-export type DumpEmployee = EmployeeRecord & Source1c;
+/** basicDeduction: the employee's application for the basic IIT deduction in 1C (absent when 1C has no applications). */
+export type DumpEmployee = EmployeeRecord & Source1c & { basicDeduction?: boolean };
 export type DumpContract = Contract & Source1c;
 
 export interface DumpExisting {
@@ -167,17 +170,21 @@ export function planDump(data: DumpData, existing: DumpExisting, options: DumpOp
   for (const c of [...data.counterparties.values()].sort((a, b) => a.name.localeCompare(b.name, 'ru'))) {
     row++;
     const name = c.fullName || c.name;
-    if (!c.binIin) { clients.push({ row, name, action: 'error', message: 'Нет БИН/ИИН (для нерезидентов он не обязателен, но в Suzu нужен)' }); continue; }
-    if (c.binIin.length !== 12) { clients.push({ row, name, action: 'error', message: `БИН/ИИН должен состоять из 12 цифр, а здесь ${c.binIin.length}` }); continue; }
-    if (existing.clientBins.has(c.binIin)) { clients.push({ row, name, action: 'skip', message: 'Такой БИН/ИИН уже есть в Suzu' }); continue; }
-    if (seenBins.has(c.binIin)) { clients.push({ row, name, action: 'skip', message: 'Повтор БИН/ИИН в 1С' }); continue; }
-    seenBins.add(c.binIin);
+    const country = data.countries.get(c.country);
+    // A non-resident without a Kazakhstan БИН/ИИН is kept with its country and foreign tax number.
+    const nonresident = Boolean(country && /^[A-Z]{2}$/.test(country.code) && country.code !== 'KZ' && !c.binIin);
+    if (!nonresident && !c.binIin) { clients.push({ row, name, action: 'error', message: 'Нет БИН/ИИН. Заполните его в карточке контрагента в 1С, а если это нерезидент — укажите там страну регистрации, и загрузите архив снова' }); continue; }
+    if (!nonresident && c.binIin.length !== 12) { clients.push({ row, name, action: 'error', message: `БИН/ИИН должен состоять из 12 цифр, а здесь ${c.binIin.length} (${c.binIin}). Исправьте его в карточке контрагента в 1С или добавьте клиента в Suzu вручную` }); continue; }
+    const key = nonresident ? nonresidentKey(country!.code, name) : c.binIin;
+    if (existing.clientBins.has(key)) { clients.push({ row, name, action: 'skip', message: nonresident ? 'Такой нерезидент уже есть в Suzu' : 'Такой БИН/ИИН уже есть в Suzu' }); continue; }
+    if (seenBins.has(key)) { clients.push({ row, name, action: 'skip', message: nonresident ? 'Повтор нерезидента в 1С' : 'Повтор БИН/ИИН в 1С' }); continue; }
+    seenBins.add(key);
     const contact = data.contacts.get(c.ref);
     const email = contact?.emails.find(e => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)) ?? null;
     const kind = c.entrepreneur ? 'ИП' : c.legalForm === 'ФизЛицо' ? 'физ' : 'юр';
     const type = c.entrepreneur ? { type: 'ip' as const, other_type: '' } : clientType(name, kind);
-    clients.push({ row, name, action: 'add', record: {
-      ...type, name, bin_iin: c.binIin,
+    clients.push({ row, name, action: 'add', message: nonresident ? `Нерезидент: ${country!.name}${c.foreignTaxId ? ', налоговый номер ' + c.foreignTaxId : ''}` : undefined, record: {
+      ...type, name, bin_iin: nonresident ? '' : c.binIin, ...(nonresident ? { country: country!.code, foreign_tax_id: c.foreignTaxId } : {}),
       phone: contact?.phones.join(', ') || null, email, address: contact?.addresses[0] ?? null, contact_person: null,
       notes: c.comment || null,
     } });
@@ -214,6 +221,8 @@ export function planDump(data: DumpData, existing: DumpExisting, options: DumpOp
   const knownEmployees = new Set(existing.employees.map(e => e.source1c).filter(Boolean));
   const knownNames = new Set(existing.employees.map(e => nameKey(e.name)));
   const seenNames = new Set<string>();
+  // Organizations that take IIT deduction applications in 1C give the basic deduction only by one.
+  const takesApplications = data.deductionApplications.some(a => orgs.has(a.organization));
   for (const e of data.employees.filter(e => orgs.has(e.organization)).sort((a, b) => a.name.localeCompare(b.name, 'ru'))) {
     row++;
     if (e.dismissalDate && e.dismissalDate <= todayIso) { employees.push({ row, name: e.name, action: 'skip', message: `Уволен ${dots(e.dismissalDate)}` }); continue; }
@@ -230,6 +239,7 @@ export function planDump(data: DumpData, existing: DumpExisting, options: DumpOp
       id: newId(), name: e.name, position: e.position,
       employmentType: /Совместительство/.test(e.employment) ? 'Частичная занятость' : 'Полная ставка',
       salary: round2(salary), hireDate: e.hireDate, avatarText: initials(e.name), source1c: e.ref,
+      ...(takesApplications ? { basicDeduction: basicDeductionAt(data, orgs, e.person, todayIso.slice(0, 7)) ?? false } : {}),
     } });
   }
 
@@ -311,8 +321,13 @@ export function planDump(data: DumpData, existing: DumpExisting, options: DumpOp
     if (doc.foreign && !(doc.tenge > 0)) { push({ row: rowNumber, name, action: 'error', message: `Документ в валюте (${doc.currency}), а проводок в тенге по нему нет: в Suzu продажи и расходы ведутся в тенге` }); continue; }
     if (!(doc.amount > 0)) { push({ row: rowNumber, name, action: advance ? 'skip' : 'error', message: advance ? 'В отчёте нет расходов: только оплата поставщикам или возврат аванса' : 'Нулевая или отрицательная сумма документа' }); continue; }
     if (!counterparty) { push({ row: rowNumber, name, action: 'error', message: 'Контрагент документа не найден в 1С' }); continue; }
+    // Raw materials of a customer returned after processing were never bought: expenses do not change.
+    if (doc.isReturn && doc.operation === 'ИзПереработки') { push({ row: rowNumber, name, action: 'skip', message: 'Возврат давальческого сырья после переработки: это не покупка, расходы не меняются' }); continue; }
     const total = doc.foreign ? doc.tenge : doc.amount;
     const currencyNote = doc.foreign ? `в валюте: ${fmt(doc.amount)} ${doc.currency}, в тенге по курсу 1С ${fmt(total)} ₸` : '';
+    const basis = doc.isReturn ? documents.find(d => d.ref === doc.basis) : undefined;
+    const returnNote = !doc.isReturn ? ''
+      : `${isSale ? 'возврат уменьшает доход и НДС' : 'возврат уменьшает расходы и НДС в зачёт'} периода возврата${basis ? `; к документу «${DOCUMENT_LABEL[basis.type] ?? basis.type} ${documentNumber(basis.number)} от ${dots(basis.date)}»` : ''}`;
     const rate = documentVat(data, doc);
     // Lines at several Suzu rates: one record per rate, since a sale or an expense has one rate in Suzu.
     const parts = rate ? [{ rate, amount: total }] : vatParts(data, doc, total) ?? [{ rate: null, amount: total }];
@@ -323,20 +338,44 @@ export function planDump(data: DumpData, existing: DumpExisting, options: DumpOp
       const of = parts.length > 1 ? ` (часть ${index + 1}/${parts.length})` : '';
       // A VAT rate other than «без НДС» on a sale needs a VAT payer (checked in PostgreSQL too).
       const vat = part.rate && (part.rate === 'none' || !isSale || options.company.vat_payer) ? { vatRate: part.rate, vatAmount: vatFromGross(part.amount, part.rate) } : {};
-      const note = [currencyNote,
+      const note = [returnNote, currencyNote,
         part.rate ? (parts.length > 1 ? `ставка ${part.rate === 'none' ? 'без НДС' : part.rate + '%'}` : '') : 'Ставка НДС не перенесена: в документе ставка, которой нет в Suzu (например, 12%)',
       ].filter(Boolean).join('; ') || undefined;
-      const common = { id: newId(), date: dots(doc.date), amount: part.amount, status, ...vat, ...(contractId ? { contractId } : {}), source1c: parts.length > 1 ? `${doc.ref}|${part.rate}` : doc.ref };
+      const common = { id: newId(), date: dots(doc.date), amount: part.amount, status, ...vat, ...(contractId ? { contractId } : {}), ...(doc.isReturn ? { isReturn: true as const } : {}), source1c: parts.length > 1 ? `${doc.ref}|${part.rate}` : doc.ref };
       if (isSale) {
         push({ row: rowNumber, name: name + of, action: 'add', message: note, record: { ...common, invoiceNumber: documentNumber(doc.number) + of, client: counterparty, paymentMethod: 'Банк' } });
       } else {
         const title = doc.type === 'ПоступлениеДопРасходов' ? `${counterparty}: ${doc.subject || 'дополнительные расходы'}, документ ${documentNumber(doc.number)}`
           : advance ? `Авансовый отчёт ${documentNumber(doc.number)}, ${[doc.person, counterpartyName(doc.counterparty)].filter(Boolean).join(', ')}${doc.subject ? ': ' + doc.subject : ''}`
+          : doc.isReturn ? `Возврат поставщику ${counterparty}, документ ${documentNumber(doc.number)}`
           : `${counterparty}, документ ${documentNumber(doc.number)}`;
         const category = goods ? 'Товары и материалы' : advance ? 'Подотчётные расходы' : 'Услуги';
         push({ row: rowNumber, name: name + of, action: 'add', message: note, record: { ...common, title: title + of, category } });
       }
     });
+  }
+
+  // Import: duty and fees are expenses; import VAT is a record of its own that goes to offset (300.00.016).
+  for (const c of data.customs.filter(c => orgs.has(c.organization) && c.date >= start).sort((a, b) => a.date.localeCompare(b.date))) {
+    const rowNumber = ++expenseRow;
+    const what = c.kind === 'customs' ? `ГТД ${c.declaration || documentNumber(c.number)}` : `заявление о ввозе из ЕАЭС ${c.declaration || documentNumber(c.number)}`;
+    const name = `${c.kind === 'customs' ? 'ГТД (импорт)' : 'Заявление о ввозе из ЕАЭС'} ${documentNumber(c.number)} от ${dots(c.date)}`;
+    if (known.purchase.has(c.ref)) { expenses.push({ row: rowNumber, name, action: 'skip', message: 'Уже перенесён' }); continue; }
+    if (previousStart && c.date < previousStart) { expenses.push({ row: rowNumber, name, action: 'error', message: `Раньше начала учёта прошлого переноса (${dots(previousStart)})` }); continue; }
+    const status = settled({ ref: c.ref, contract: '' } as DumpDocument) ? 'оплачено' as const : 'ожидание' as const;
+    const offset = c.vatOffsetMethod > 0 ? `НДС методом зачёта ${fmt(c.vatOffsetMethod)} ₸ не переносится: он начисляется и сразу идёт в зачёт (300.00.011), укажите его в декларации вручную` : '';
+    const duties = round2(c.duty + c.fee);
+    if (!(duties > 0) && !(c.vat > 0)) { expenses.push({ row: rowNumber, name, action: 'skip', message: offset || 'Нет таможенных платежей и НДС к уплате' }); continue; }
+    if (duties > 0) {
+      expenses.push({ row: rowNumber, name: `${name}: пошлина и сборы`, action: 'add', message: [`пошлина ${fmt(c.duty)} ₸, сбор ${fmt(c.fee)} ₸`, offset].filter(Boolean).join('; '), record: {
+        id: newId(), date: dots(c.date), amount: duties, status, vatRate: 'none', vatAmount: 0, title: `Таможенная пошлина и сборы, ${what}`, category: 'Таможенные платежи', source1c: `${c.ref}|duty`,
+      } });
+    }
+    if (c.vat > 0) {
+      expenses.push({ row: rowNumber, name: `${name}: НДС на импорт`, action: 'add', message: [`НДС ${fmt(c.vat)} ₸ с оборота ${fmt(c.base)} ₸ идёт в зачёт (300.00.016), не в расходы плательщика НДС`, duties > 0 ? '' : offset].filter(Boolean).join('; '), record: {
+        id: newId(), date: dots(c.date), amount: c.vat, status, importVat: true, customsValue: c.base, title: `НДС на импорт, ${what}`, category: 'Таможенные платежи', source1c: `${c.ref}|vat`,
+      } });
+    }
   }
 
   const transactions = planMoney(data, existing, orgs, options, previousStart, newId);
@@ -374,6 +413,7 @@ const previousMessage = (previous: string) => previous
 const DOCUMENT_LABEL: Record<string, string> = {
   РеализацияТоваровУслуг: 'Реализация', АктОбОказанииПроизводственныхУслуг: 'Акт об оказании услуг', РеализацияУслугПоПереработке: 'Услуги по переработке',
   ПоступлениеТоваровУслуг: 'Поступление', ПоступлениеДопРасходов: 'Доп. расходы', АвансовыйОтчет: 'Авансовый отчёт',
+  ВозвратТоваровОтПокупателя: 'Возврат от покупателя', ВозвратТоваровПоставщику: 'Возврат поставщику',
 };
 const PAYMENT_LABEL: Record<string, string> = {
   ПлатежноеПоручениеВходящее: 'Входящее п/п', ПлатежноеПоручениеИсходящее: 'Платёжное поручение', ПлатежныйОрдерПоступлениеДенежныхСредств: 'Платёжный ордер (поступление)',
@@ -516,16 +556,20 @@ function planDebts(data: DumpData, existing: DumpExisting, orgs: ReadonlySet<str
  * Taxes are calculated by Suzu for the month's year, so only the supported tax years are transferred.
  */
 function planPayroll(data: DumpData, existing: DumpExisting, orgs: ReadonlySet<string>, planned: PlannedRow<DumpEmployee>[], start: string, newId: () => string): PlannedRow<DumpPayroll>[] {
-  const byMonth = new Map<string, Map<string, { gross: number; withheld: number; deduction: boolean; employee: string }>>();
+  const byMonth = new Map<string, Map<string, { gross: number; withheld: number; deduction: boolean; calculated: boolean; employee: string }>>();
   for (const pay of data.pay.values()) {
     if (!orgs.has(pay.organization)) continue;
     const people = byMonth.get(pay.month) ?? new Map();
-    const entry = people.get(pay.person) ?? { gross: 0, withheld: 0, deduction: false, employee: '' };
-    entry.gross += pay.gross; entry.withheld += pay.ipn + pay.opv + pay.vosms; entry.deduction ||= pay.deduction;
+    const entry = people.get(pay.person) ?? { gross: 0, withheld: 0, deduction: false, calculated: false, employee: '' };
+    entry.gross += pay.gross; entry.withheld += pay.ipn + pay.opv + pay.vosms; entry.deduction ||= pay.deduction; entry.calculated ||= pay.ipnCalculated;
     if (!entry.employee) entry.employee = pay.employee;
     people.set(pay.person, entry);
     byMonth.set(pay.month, people);
   }
+  // The deduction 1C applied when it calculated the IIT of the month; before that, the application in force.
+  const takesApplications = data.deductionApplications.some(a => orgs.has(a.organization));
+  const deduction = (person: string, month: string, e: { deduction: boolean; calculated: boolean }) =>
+    e.calculated ? e.deduction : basicDeductionAt(data, orgs, person, month) ?? !takesApplications;
   const jobs = new Map<string, typeof data.employees>();
   for (const e of data.employees) if (orgs.has(e.organization)) jobs.set(e.person, [...(jobs.get(e.person) ?? []), e]);
   const suzuId = new Map<string, string>();
@@ -546,7 +590,7 @@ function planPayroll(data: DumpData, existing: DumpExisting, orgs: ReadonlySet<s
     for (const [person, e] of byMonth.get(month)!) {
       if (!(e.gross > 0)) continue;
       const before = opening.get(person) ?? 0;
-      opening.set(person, round2(before + calculateKazakhstanTaxes({ grossSalary: round2(e.gross), year, applyBasicDeduction: e.deduction, taxableIncomeYearToDate: before }).taxableIncome));
+      opening.set(person, round2(before + calculateKazakhstanTaxes({ grossSalary: round2(e.gross), year, applyBasicDeduction: deduction(person, month, e), taxableIncomeYearToDate: before }).taxableIncome));
     }
   }
   for (const month of [...byMonth.keys()].filter(m => m >= startMonth).sort()) {
@@ -562,7 +606,7 @@ function planPayroll(data: DumpData, existing: DumpExisting, orgs: ReadonlySet<s
       const job = jobs.get(person)?.find(j => j.ref === e.employee) ?? jobs.get(person)?.[0];
       const id = (jobs.get(person) ?? []).map(j => suzuId.get(j.ref)).find(Boolean) ?? `1c-${person}`;
       const openingIncome = month.slice(0, 4) === startMonth.slice(0, 4) ? opening.get(person) ?? 0 : 0;
-      return { id, name: data.people.get(person) ?? job?.name ?? 'Сотрудник 1С', position: job?.position ?? '', grossSalary: round2(e.gross), taxes: 0, netSalary: 0, openingTaxableIncome: openingIncome, applyBasicDeduction: e.deduction };
+      return { id, name: data.people.get(person) ?? job?.name ?? 'Сотрудник 1С', position: job?.position ?? '', grossSalary: round2(e.gross), taxes: 0, netSalary: 0, openingTaxableIncome: openingIncome, applyBasicDeduction: deduction(person, month, e) };
     }).sort((a, b) => a.name.localeCompare(b.name, 'ru'));
     const record: DumpPayroll = { id: newId(), period: payrollPeriod(year, index), employeeEntries: entries, employees: entries.length, totalSalary: 0, taxes: 0, netPayout: 0, status: 'Ожидается', source1c: `${[...orgs].sort().join('+')}|${month}` };
     const planned: PlannedRow<DumpPayroll> = { row, name, action: 'add', record };
@@ -630,11 +674,10 @@ function planInvoices(data: DumpData, existing: DumpExisting, orgs: ReadonlySet<
 /** Document kinds Suzu has no section for, with the reason; zero-count kinds are left out. */
 const NOT_TRANSFERRED: [RegExp, string, string][] = [
   [/ОС$|ОС[А-Я]|НМА/, 'Основные средства и НМА', 'В Suzu нет учёта основных средств и амортизации: ведите их в 1С или перенесите вручную стоимость в расходы'],
-  [/^Возврат(Товаров|Зарплаты)/, 'Возвраты', 'Возвраты не переносятся: в Suzu продажа или расход исправляется вручную'],
-  [/^(ГТДИмпорт|ЗаявлениеОВвозе|РегистрацияНДСЗаНерезидента)/, 'Импорт и НДС нерезидентов', 'Таможенные документы и НДС за нерезидента в Suzu не ведутся'],
+  [/^РегистрацияНДСЗаНерезидента/, 'НДС за нерезидента', 'НДС за нерезидента по работам и услугам (300.00.014) в Suzu не ведётся: укажите его в декларации по НДС вручную'],
   [/^(СчетФактура|ЭСФ$)/, 'Счета-фактуры и ЭСФ', 'ЭСФ выписываются в Suzu заново в разделе «ЭСФ»; старые остаются в ИС ЭСФ'],
   [/^(ПеремещениеТоваров|СписаниеТоваров|ОприходованиеТоваров|ИнвентаризацияТоваров|ТребованиеНакладная|КомплектацияНоменклатуры|ПередачаТоваров|ОтчетПроизводства|ДвижениеНЗП|ИнвентаризацияНЗП|ПоступлениеИзПереработки|Партия|УстановкаЦен)/, 'Складские и производственные операции', 'Перенесён остаток товаров на выбранный месяц; движения внутри склада и производства не переносятся'],
-  [/(Зарплат|Работник|НаРаботу|ИзОрганизаций|Кадров|Командиров|Вычет|СНиСО|ИПНиОПВ|ОПВ|^СО|ИсполнительныйЛист|ИЛ|ПениОПВ)/, 'Кадровые и зарплатные документы', 'Перенесены сотрудники и начисления; кадровые приказы, заявления на вычеты, расчёт соцотчислений и перечисления в фонды остаются в 1С'],
+  [/(Зарплат|Работник|НаРаботу|ИзОрганизаций|Кадров|Командиров|Вычет|СНиСО|ИПНиОПВ|ОПВ|^СО|ИсполнительныйЛист|ИЛ|ПениОПВ)/, 'Кадровые и зарплатные документы', 'Перенесены сотрудники (уволенные пропускаются) и начисления, а перечисления в фонды — в «Банке и кассе» как платёжные поручения. Кадровые приказы, заявления на вычеты и расчёты соцотчислений остаются в 1С'],
   [/^(ВводНачальныхОстатков)/, 'Ввод начальных остатков', 'Учтены в начальных остатках кассы, банка и товаров'],
 ];
 function notTransferred(data: DumpData) {

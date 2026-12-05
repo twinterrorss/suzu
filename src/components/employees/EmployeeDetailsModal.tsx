@@ -15,6 +15,7 @@ interface Employee {
   salary: number;
   hireDate: string;
   avatarText: string;
+  basicDeduction?: boolean;
 
   // Additional fields for parity with AddEmployeeForm
   email?: string;
@@ -214,6 +215,16 @@ const EmployeeDetailsModal: React.FC<EmployeeDetailsModalProps> = ({
               onChange={(e) => handleField("hireDate", e.target.value)}
             />
           </div>
+
+          <label className="flex items-start gap-2 text-sm">
+            <input
+              type="checkbox"
+              className="mt-1"
+              checked={editedEmployee.basicDeduction ?? true}
+              onChange={e => handleField("basicDeduction", e.target.checked)}
+            />
+            <span>Есть заявление на базовый вычет ИПН (30 МРП)<span className="block text-muted-foreground">Ставится в новые ведомости; без заявления вычет не применяется</span></span>
+          </label>
 
           <div className="flex justify-end gap-2 pt-4">
             <Button variant="outline" onClick={onClose}>Отмена</Button>

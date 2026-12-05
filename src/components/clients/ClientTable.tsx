@@ -5,6 +5,7 @@ import { toast } from 'sonner';
 import React, { useEffect, useState } from "react";
 import DataTable from "@/components/ui/DataTable";
 import { supabase } from "@/integrations/supabase/client";
+import { clientIdLabel } from '@/lib/clients';
 
 export type ClientRow = {
   id: string;
@@ -19,6 +20,8 @@ export type ClientRow = {
   created_at: string | null;
   updated_at: string | null;
   other_type?: string | null;
+  country?: string;
+  foreign_tax_id?: string;
 };
 
 interface Props {
@@ -40,7 +43,7 @@ const typeDisplay = (type: string, other_type?: string | null) => {
 const columns = [
   { header: "Тип", accessorKey: "type", cell: (row: ClientRow) => typeDisplay(row.type, row.other_type) },
   { header: "Название / ФИО", accessorKey: "name" },
-  { header: "БИН/ИИН", accessorKey: "bin_iin" },
+  { header: "БИН/ИИН", accessorKey: "bin_iin", cell: (row: ClientRow) => clientIdLabel(row) },
   { header: "Контакт", accessorKey: "contact_person" },
   { header: "Телефон", accessorKey: "phone" },
   { header: "Email", accessorKey: "email" },

@@ -12,8 +12,8 @@ const { recalculatePayrolls } = require('../src/utils/payroll.ts');
 const { calculateKazakhstanTaxes } = require('../src/utils/kazakhstanTaxCalculations.ts');
 
 const {
-  archive, LLP, BRANCH, IP, BUYER, SUPPLIER, FOREIGN, GOODS, FLOUR, SERVICE, SALE_CONTRACT, PURCHASE_CONTRACT, WITHOUT, OTHER, SALE1, SALE2, PURCHASE, EMP, EMP2, EMP3,
-  PAY_IN, CASH_OUT, CARD, PAY_USD, ATTORNEY, INVOICE, ADVANCE, EXTRA_COSTS, ACT, FX_PURCHASE,
+  archive, PERSON, LLP, BRANCH, IP, BUYER, SUPPLIER, FOREIGN, GOODS, FLOUR, SERVICE, SALE_CONTRACT, PURCHASE_CONTRACT, WITHOUT, OTHER, SALE1, SALE2, PURCHASE, EMP, EMP2, EMP3,
+  PAY_IN, CASH_OUT, CARD, PAY_USD, ATTORNEY, INVOICE, ADVANCE, EXTRA_COSTS, ACT, FX_PURCHASE, SALE_RETURN, PURCHASE_RETURN, RAW_RETURN, CUSTOMS, EAEU,
 } = require('./dump-archive.cjs');
 
 const NOTHING = { clientBins: new Set(), inventory: [], employees: [], contracts: [], sales: [], expenses: [] };
@@ -46,14 +46,18 @@ test('1C dump: catalogs, documents and register balances are read from the archi
   assert.deepEqual(data.organizations.map(o => [o.name, o.head === LLP]), [['Ромашка', true], ['Ромашка-Юг (филиал)', true], ['ИП Петров', false]]);
   assert.deepEqual(P.headOrganizations(data).map(o => o.name), ['Ромашка', 'ИП Петров']);
   assert.deepEqual([...P.organizationGroup(data, LLP)].sort(), [LLP, BRANCH].sort());
-  assert.equal(data.counterparties.size, 3, 'folders and deleted counterparties are left out');
+  assert.equal(data.counterparties.size, 4, 'folders and deleted counterparties are left out');
+  assert.deepEqual([data.countries.get(data.counterparties.get(FOREIGN).country), data.counterparties.get(FOREIGN).foreignTaxId], [{ code: 'RU', name: 'Российская Федерация' }, '7701234567']);
   assert.deepEqual(data.contacts.get(BUYER), { phones: ['+7 701 111 2233'], emails: ['mir@example.kz'], addresses: ['Алматы, Абая 1'] });
   assert.equal(data.contacts.size, 1);
   assert.equal(data.items.get(GOODS).group, 'Выпечка');
   assert.equal(data.items.get(FLOUR).name, 'Мука пшеничная');
   assert.deepEqual(data.employees.map(e => e.name), ['Абаев Булат Омарович', 'Абаев Булат Омарович', 'Иванова Анна Петровна']);
   assert.equal(data.salaries.get(EMP), 85000, 'the largest accrual of the latest date');
-  assert.equal(data.documents.length, 9, 'unposted documents are left out');
+  assert.equal(data.documents.length, 12, 'unposted documents are left out');
+  const saleReturn = data.documents.find(d => d.ref === SALE_RETURN);
+  assert.deepEqual([saleReturn.kind, saleReturn.isReturn, saleReturn.basis, saleReturn.amount], ['sale', true, SALE1, 116]);
+  assert.deepEqual([data.documents.find(d => d.ref === PURCHASE_RETURN).kind, data.documents.find(d => d.ref === SALE1).isReturn], ['purchase', false]);
   const fx = data.documents.find(d => d.ref === FX_PURCHASE);
   assert.deepEqual([fx.foreign, fx.currency, fx.amount, fx.tenge], [true, 'USD', 100, 47000], 'a currency document gets its tenge total from the register');
   assert.equal(data.documents.find(d => d.ref === SALE1).tenge, 0);
@@ -73,7 +77,7 @@ test('1C dump: catalogs, documents and register balances are read from the archi
   assert.deepEqual(debts.map(d => [d.side, d.document, D.debtAt(d, '2017-03-01'), D.debtAt(d)]).sort(), [
     ['advanceReceived', '', 700, 700], ['payable', '', 0, -47000], ['payable', FX_PURCHASE, 0, 47000], ['payable', PURCHASE, 5000, 3000], ['receivable', SALE1, 0, 0], ['receivable', SALE2, 1120, 1120],
   ].sort());
-  assert.deepEqual([...data.otherDocuments].sort(), [['ВозвратТоваровОтПокупателя', 1], ['ЗакрытиеМесяца', 2], ['ПринятиеКУчетуОС', 3], ['СчетФактураВыданный', 4]]);
+  assert.deepEqual([...data.otherDocuments].sort(), [['ВозвратЗарплатыРаботниковОрганизаций', 1], ['ЗакрытиеМесяца', 2], ['ПринятиеКУчетуОС', 3], ['СчетФактураВыданный', 4]]);
   const sale2 = data.documents.find(d => d.ref === SALE2);
   assert.equal(sale2.amount, 1120, 'VAT is added when the amounts exclude it');
   assert.equal(sale2.lines.length, 2);
@@ -99,10 +103,15 @@ test('1C dump plan: records for the organization with its branches', async () =>
   const plan = P.planDump(data, NOTHING, { ...OPTIONS, newId: ids() });
 
   // In the order of the short names in 1C: «Мир ТОО», «Радуга ООО», «Сидоров ИП».
-  assert.deepEqual(plan.clients.map(r => [r.name, r.action]), [['ТОО "Мир"', 'add'], ['ООО "Радуга"', 'error'], ['ИП Сидоров', 'add']]);
-  assert.deepEqual(plan.clients[0].record, { type: 'too', other_type: '', name: 'ТОО "Мир"', bin_iin: '100440010814', phone: '+7 701 111 2233', email: 'mir@example.kz', address: 'Алматы, Абая 1', contact_person: null, notes: null });
-  assert.equal(plan.clients[2].record.type, 'ip');
-  assert.equal(plan.clients[2].record.notes, 'поставщик муки');
+  assert.deepEqual(plan.clients.map(r => [r.name, r.action]), [['ТОО "Без номера"', 'error'], ['ТОО "Мир"', 'add'], ['ООО "Радуга"', 'add'], ['ИП Сидоров', 'add']]);
+  assert.match(plan.clients[0].message, /^Нет БИН\/ИИН\. Заполните его в карточке контрагента в 1С/);
+  // A non-resident comes with its country and tax number, without a БИН/ИИН.
+  assert.deepEqual([plan.clients[2].message, plan.clients[2].record], ['Нерезидент: Российская Федерация, налоговый номер 7701234567',
+    { type: 'other', other_type: 'ООО', name: 'ООО "Радуга"', bin_iin: '', country: 'RU', foreign_tax_id: '7701234567', phone: null, email: null, address: null, contact_person: null, notes: null }]);
+  assert.equal(P.planDump(data, { ...NOTHING, clientBins: new Set(['RU|ооо "радуга"']) }, OPTIONS).clients[2].message, 'Такой нерезидент уже есть в Suzu');
+  assert.deepEqual(plan.clients[1].record, { type: 'too', other_type: '', name: 'ТОО "Мир"', bin_iin: '100440010814', phone: '+7 701 111 2233', email: 'mir@example.kz', address: 'Алматы, Абая 1', contact_person: null, notes: null });
+  assert.equal(plan.clients[3].record.type, 'ip');
+  assert.equal(plan.clients[3].record.notes, 'поставщик муки');
 
   assert.deepEqual(plan.inventory.map(r => r.record), [
     { id: 'id-1', code: '00000000033', name: 'Беляши', category: 'Выпечка', quantity: 95, price: 38, value: 3610, color: 'Не указан', status: 'В наличии', source1c: GOODS },
@@ -110,7 +119,8 @@ test('1C dump plan: records for the organization with its branches', async () =>
   ]);
 
   assert.deepEqual(plan.employees.map(r => [r.action, r.message]), [['add', undefined], ['skip', 'Ещё одно место работы того же человека (совместительство)'], ['skip', 'Уволен 31.05.2017']]);
-  assert.deepEqual(plan.employees[0].record, { id: 'id-3', name: 'Абаев Булат Омарович', position: 'Кассир', employmentType: 'Полная ставка', salary: 85000, hireDate: '2013-07-01', avatarText: 'АБ', source1c: EMP });
+  assert.deepEqual(plan.employees[0].record, { id: 'id-3', name: 'Абаев Булат Омарович', position: 'Кассир', employmentType: 'Полная ставка', salary: 85000, hireDate: '2013-07-01', avatarText: 'АБ', source1c: EMP, basicDeduction: false },
+    'the application in force today withdraws the basic deduction');
 
   const contracts = Object.fromEntries(plan.contracts.map(r => [r.name.split(' — ')[0], r]));
   assert.equal(contracts['Без договора'].action, 'skip');
@@ -128,10 +138,13 @@ test('1C dump plan: records for the organization with its branches', async () =>
     ['skip', 'Передача между головной организацией и филиалом'],
     ['add', 'ставка 16%'],
     ['add', 'ставка без НДС'],
+    ['add', 'возврат уменьшает доход и НДС периода возврата; к документу «Реализация РМШ-1 от 14.01.2017»'],
   ]);
+  // A return keeps a positive amount and is marked: taxes and reports count it with a minus.
+  assert.deepEqual(plan.sales[5].record, { id: plan.sales[5].record.id, date: '25.03.2017', amount: 116, status: 'оплачено', vatRate: '16', vatAmount: 16, isReturn: true, source1c: SALE_RETURN, invoiceNumber: 'РМШ-1', client: 'ТОО "Мир"', paymentMethod: 'Банк' });
   // A document at two rates becomes two sales, one per rate, with the total split by the lines.
   assert.equal(plan.sales[3].name, 'Акт об оказании услуг РМШ-1 от 10.03.2017, ТОО "Мир" (часть 1/2)');
-  assert.deepEqual(plan.sales.slice(3).map(r => [r.record.invoiceNumber, r.record.amount, r.record.vatRate, r.record.vatAmount, r.record.status, r.record.source1c]), [
+  assert.deepEqual(plan.sales.slice(3, 5).map(r => [r.record.invoiceNumber, r.record.amount, r.record.vatRate, r.record.vatAmount, r.record.status, r.record.source1c]), [
     ['РМШ-1 (часть 1/2)', 2320, '16', 320, 'оплачено', `${ACT}|16`], ['РМШ-1 (часть 2/2)', 500, 'none', 0, 'оплачено', `${ACT}|none`],
   ]);
   assert.deepEqual(plan.sales[0].record, { id: plan.sales[0].record.id, date: '14.01.2017', amount: 1160, status: 'оплачено', vatRate: '16', vatAmount: 160, contractId: sale.id, source1c: SALE1, invoiceNumber: 'РМШ-1', client: 'ТОО "Мир"', paymentMethod: 'Банк' });
@@ -142,7 +155,19 @@ test('1C dump plan: records for the organization with its branches', async () =>
     ['ИП Сидоров: Доставка муки, документ РМШ-1', 'Услуги', 800, 'ожидание', 'none', purchase.id],
     ['Авансовый отчёт РМШ-1, Абаев Булат Омарович, ИП Сидоров: Хозяйственные нужды', 'Подотчётные расходы', 1500, 'оплачено', 'none', undefined],
     ['ИП Сидоров, документ РМШ-11', 'Товары и материалы', 47000, 'ожидание', 'none', undefined],
+    ['Возврат поставщику ИП Сидоров, документ РМШ-2', 'Товары и материалы', 1000, 'оплачено', 'none', undefined],
+    undefined,
+    ['Таможенная пошлина и сборы, ГТД 55501/280317/0000001', 'Таможенные платежи', 700, 'оплачено', 'none', undefined],
+    ['НДС на импорт, ГТД 55501/280317/0000001', 'Таможенные платежи', 1260, 'оплачено', undefined, undefined],
+    ['НДС на импорт, заявление о ввозе из ЕАЭС 777/290317/1', 'Таможенные платежи', 600, 'оплачено', undefined, undefined],
   ]);
+  // Import VAT is a record of its own: the whole amount is VAT for offset, with its base.
+  assert.deepEqual(plan.expenses.slice(7).map(r => [r.record.importVat, r.record.customsValue, r.record.source1c]), [[true, 10500, `${CUSTOMS}|vat`], [true, 5000, `${EAEU}|vat`]]);
+  assert.match(plan.expenses[6].message, /^пошлина 500 ₸, сбор 200 ₸; НДС методом зачёта 120 ₸ не переносится/);
+  const again = P.planDump(data, { ...NOTHING, expenses: plan.expenses.filter(r => r.record).map(r => r.record) }, OPTIONS);
+  assert.deepEqual(again.expenses.filter(r => /^(ГТД|Заявление о ввозе)/.test(r.name)).map(r => [r.action, r.message]), [['skip', 'Уже перенесён'], ['skip', 'Уже перенесён']], 'transferred import is known by its document');
+  assert.deepEqual([plan.expenses[4].record.isReturn, plan.expenses[4].message], [true, 'возврат уменьшает расходы и НДС в зачёт периода возврата; к документу «Поступление РМШ-10 от 01.02.2017»']);
+  assert.deepEqual([plan.expenses[5].action, plan.expenses[5].message], ['skip', 'Возврат давальческого сырья после переработки: это не покупка, расходы не меняются']);
   assert.equal(plan.expenses[3].message, 'в валюте: 100 USD, в тенге по курсу 1С 47\u00a0000 ₸');
   // Several rates of which one is not used in Suzu (12%): the document is kept whole, without a rate.
   assert.equal(P.vatParts(data, { lines: [{ vatRate: [...data.vatRates].find(([, v]) => v.rate === 12)[0], amount: 100, vat: 0 }, { vatRate: '', amount: 50, vat: 0 }], vatIncluded: true }, 150), null);
@@ -182,6 +207,12 @@ test('1C dump plan: payroll of supported years, powers of attorney, invoices and
   const employee = plan.employees[0].record;
   assert.deepEqual([january.period, january.status, january.employees, january.totalSalary], ['Январь 2026', 'Ожидается', 1, 300000]);
   assert.deepEqual(january.employeeEntries.map(e => [e.id, e.name, e.position, e.grossSalary, e.applyBasicDeduction]), [[employee.id, 'Абаев Булат Омарович', 'Кассир', 300000, true]]);
+  // January: the deduction 1C applied in its IIT calculation. March has no IIT calculated in 1C yet: the application in force, which withdraws it.
+  assert.deepEqual(plan.payroll[2].record.employeeEntries.map(e => e.applyBasicDeduction), [false]);
+  assert.equal(D.basicDeductionAt(data, new Set([LLP]), PERSON, '2026-02'), true);
+  assert.equal(D.basicDeductionAt(data, new Set([LLP]), PERSON, '2026-05'), false, 'an unposted application is ignored');
+  assert.equal(D.basicDeductionAt(data, new Set([LLP]), PERSON, '2025-12'), undefined);
+  assert.equal(D.basicDeductionAt(data, new Set([IP]), PERSON, '2026-02'), undefined, 'another organization');
   const [expected] = recalculatePayrolls([{ ...january, status: 'Ожидается' }]);
   assert.deepEqual([january.taxes, january.netPayout], [expected.taxes, expected.netPayout]);
   assert.ok(january.taxes > 0 && Math.abs(january.taxes + january.netPayout - january.totalSalary) < 0.01);
@@ -199,7 +230,7 @@ test('1C dump plan: payroll of supported years, powers of attorney, invoices and
   const nonPayer = P.planDump(data, NOTHING, { ...OPTIONS, company: { vat_payer: false } }).invoices[0].record;
   assert.deepEqual([nonPayer.vat_rate, nonPayer.vat_amount], [undefined, undefined], '16% is not put on an invoice of a non-payer');
 
-  assert.deepEqual(plan.notTransferred.map(n => [n.label, n.count]), [['Счета-фактуры и ЭСФ', 4], ['Основные средства и НМА', 3], ['Служебные документы 1С', 2], ['Возвраты', 1]]);
+  assert.deepEqual(plan.notTransferred.map(n => [n.label, n.count]), [['Счета-фактуры и ЭСФ', 4], ['Основные средства и НМА', 3], ['Служебные документы 1С', 2], ['Кадровые и зарплатные документы', 1]]);
 });
 
 test('1C dump plan: balances on the start day, documents from it', async () => {
@@ -225,8 +256,9 @@ test('1C dump plan: balances on the start day, documents from it', async () => {
   } });
 
   // Documents dated from the start day only; money opens with the balance of February 28.
-  assert.deepEqual(plan.sales.map(r => r.name), ['Реализация РМШ-4 от 02.03.2017, ТОО "Мир"', 'Акт об оказании услуг РМШ-1 от 10.03.2017, ТОО "Мир" (часть 1/2)', 'Акт об оказании услуг РМШ-1 от 10.03.2017, ТОО "Мир" (часть 2/2)']);
-  assert.deepEqual(plan.expenses.map(r => r.name), ['Поступление РМШ-11 от 20.03.2017, ИП Сидоров']);
+  assert.deepEqual(plan.sales.map(r => r.name), ['Реализация РМШ-4 от 02.03.2017, ТОО "Мир"', 'Акт об оказании услуг РМШ-1 от 10.03.2017, ТОО "Мир" (часть 1/2)', 'Акт об оказании услуг РМШ-1 от 10.03.2017, ТОО "Мир" (часть 2/2)', 'Возврат от покупателя РМШ-1 от 25.03.2017, ТОО "Мир"']);
+  assert.deepEqual(plan.expenses.map(r => r.name), ['Поступление РМШ-11 от 20.03.2017, ИП Сидоров', 'Возврат поставщику РМШ-2 от 26.03.2017, ИП Сидоров', 'Возврат поставщику РМШ-3 от 27.03.2017, ИП Сидоров',
+    'ГТД (импорт) РМШ-1 от 28.03.2017: пошлина и сборы', 'ГТД (импорт) РМШ-1 от 28.03.2017: НДС на импорт', 'Заявление о ввозе из ЕАЭС РМШ-1 от 29.03.2017: НДС на импорт']);
   assert.deepEqual(plan.transactions.map(r => [r.name, r.record?.amount]), [
     ['Остаток на 01.03.2017: касса', 3000], ['Остаток на 01.03.2017: банк', 101160],
     ['Платёжное поручение РМШ-1 от 01.03.2017, ООО "Радуга"', 47000], ['Закрытие месяца от 31.03.2017', 500],
@@ -269,7 +301,7 @@ test('1C dump plan: loading the same archive again adds nothing', async () => {
   const first = P.planDump(data, NOTHING, { ...OPTIONS, newId: ids() });
   const saved = rows => rows.filter(r => r.record).map(r => r.record);
   const existing = {
-    clientBins: new Set(saved(first.clients).map(c => c.bin_iin)),
+    clientBins: require('../src/utils/import1c/excel.ts').clientKeys(saved(first.clients)),
     inventory: saved(first.inventory).map(i => ({ ...i, quantity: 1, value: i.price })),
     employees: saved(first.employees), contracts: saved(first.contracts), sales: saved(first.sales), expenses: saved(first.expenses),
     transactions: saved(first.transactions), payroll: saved(first.payroll), attorneys: saved(first.attorneys), invoices: saved(first.invoices),

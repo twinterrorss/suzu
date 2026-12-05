@@ -10,7 +10,7 @@ import {
   CUSTOMER_KINDS, ESF_STATUSES, PAYMENT_FORMS, TRU_ORIGINS, esfErrors, esfFileName, esfImportXml, esfTotals, esfWarnings, isoToDots, itemAmounts, newItem, normalizeEsf,
   type CustomerKind, type Esf, type EsfCompany, type EsfErrors, type EsfItem, type EsfStatus, type PaymentForm, type TruOrigin,
 } from '@/utils/esf';
-import { canSend, isLocked, remoteStatusLabel } from '@/utils/esf';
+import { canSend, isLocked, isUnregisteredNonresident, remoteStatusLabel } from '@/utils/esf';
 import EsfSendDialog from './EsfSendDialog';
 import { toast } from 'sonner';
 import { contractLabel, type Contract } from '@/utils/contracts';
@@ -33,7 +33,7 @@ interface Props {
   onSave: (esf: Esf) => Promise<boolean>;
   onDelete: () => Promise<void>;
 }
-type ClientOption = { id: string; name: string; bin_iin: string; type: string; address: string | null };
+type ClientOption = { id: string; name: string; bin_iin: string; type: string; address: string | null; country: string };
 const clientKind = (type: string): CustomerKind => type === 'ip' ? 'ip' : type === 'private' ? 'individual' : 'legal';
 const money = (value: number) => new Intl.NumberFormat('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value) + ' ₸';
 const parse = (value: string) => value.trim() === '' ? NaN : Number(value.replace(/\s/g, '').replace(',', '.'));
@@ -74,7 +74,7 @@ export default function EsfEditor({ esf, isNew, company, contracts, onSave, onDe
   useEffect(() => {
     let active = true;
     if (isDemo || !user) return;
-    void supabase.from('clients').select('id, name, bin_iin, type, address').eq('user_id', user.id).order('name')
+    void supabase.from('clients').select('id, name, bin_iin, type, address, country').eq('user_id', user.id).order('name')
       .then(({ data }) => { if (active) setClients(data ?? []); });
     return () => { active = false; };
   }, [isDemo, user]);
@@ -117,7 +117,8 @@ export default function EsfEditor({ esf, isNew, company, contracts, onSave, onDe
   };
   const fillFromClient = (id: string) => {
     const client = clients.find(x => x.id === id);
-    if (client) setE(prev => ({ ...prev, customerKind: clientKind(client.type), customerName: client.name, customerBinIin: client.bin_iin, customerAddress: client.address ?? '' }));
+    if (client) setE(prev => ({ ...prev, customerKind: isUnregisteredNonresident(client) ? 'nonresident' : clientKind(client.type), customerName: client.name, customerBinIin: client.bin_iin, customerAddress: client.address ?? '',
+      customerCountry: isUnregisteredNonresident(client) ? client.country : 'KZ' }));
   };
   const linkContract = (id: string) => {
     const contract = contracts.find(c => c.id === id);

@@ -1,6 +1,7 @@
 import DashboardCard from '@/components/dashboard/DashboardCard';
 import type { Sale } from '@/hooks/useSalesLogic';
 import { parseBusinessDate } from '@/utils/dates';
+import { signedAmount } from '@/lib/returns';
 
 interface SalesSummaryCardsProps {
   sales: Sale[];
@@ -13,9 +14,11 @@ export default function SalesSummaryCards({ sales: all, periodLabel }: SalesSumm
   // Debts on the day accounting started are not sales of the period; what is still owed is shown apart.
   const sales = all.filter(sale => !sale.openingBalance);
   const openingDebt = all.filter(sale => sale.openingBalance && sale.status === 'ожидание').reduce((sum, sale) => sum + sale.amount, 0);
-  const total = sales.reduce((sum, sale) => sum + sale.amount, 0);
-  const paid = sales.filter(sale => sale.status === 'оплачено').reduce((sum, sale) => sum + sale.amount, 0);
-  const pending = sales.filter(sale => sale.status === 'ожидание').reduce((sum, sale) => sum + sale.amount, 0);
+  // Returns from buyers count with a minus.
+  const total = sales.reduce((sum, sale) => sum + signedAmount(sale), 0);
+  const paid = sales.filter(sale => sale.status === 'оплачено').reduce((sum, sale) => sum + signedAmount(sale), 0);
+  const pending = sales.filter(sale => sale.status === 'ожидание').reduce((sum, sale) => sum + signedAmount(sale), 0);
+  const returns = sales.filter(sale => sale.isReturn).reduce((sum, sale) => sum + sale.amount, 0);
   const recent = [...sales].sort((a, b) => parseBusinessDate(b.date).getTime() - parseBusinessDate(a.date).getTime()).slice(0, 3);
 
   return (
@@ -36,6 +39,12 @@ export default function SalesSummaryCards({ sales: all, periodLabel }: SalesSumm
               <span className="text-sm text-gray-600">Ожидающие оплаты</span>
               <span className="font-medium text-amber-600">{currency(pending)}</span>
             </div>
+            {returns > 0 && (
+              <div className="flex justify-between items-center gap-3">
+                <span className="text-sm text-gray-600">В т.ч. возвраты от покупателей</span>
+                <span className="font-medium text-rose-700">−{currency(returns)}</span>
+              </div>
+            )}
             {openingDebt > 0 && (
               <div className="flex justify-between items-center gap-3">
                 <span className="text-sm text-gray-600">Долги покупателей на начало учёта</span>
@@ -58,7 +67,7 @@ export default function SalesSummaryCards({ sales: all, periodLabel }: SalesSumm
                     <div className="text-sm text-gray-600">{sale.client}</div>
                   </div>
                   <div className="text-right shrink-0">
-                    <div className="font-medium">{currency(sale.amount)}</div>
+                    <div className="font-medium">{currency(signedAmount(sale))}</div>
                     <div className={`text-xs ${sale.status === 'оплачено' ? 'text-green-600' : 'text-amber-600'}`}>
                       {sale.status === 'оплачено' ? 'Оплачено' : 'Ожидание'}
                     </div>

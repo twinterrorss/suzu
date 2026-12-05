@@ -51,7 +51,7 @@ export default function Payroll() {
       .sort((a,b)=>payrollOrder(b.period)-payrollOrder(a.period));
     const employeeEntries=employees.map(employee=>{
       const prior=previous.flatMap(p=>p.employeeEntries??[]).find(e=>e.id===employee.id);
-      return {id:employee.id,name:employee.name,position:employee.position,grossSalary:employee.salary,taxes:0,netSalary:0,openingTaxableIncome:prior?.openingTaxableIncome??0,applyBasicDeduction:prior?.applyBasicDeduction??true};
+      return {id:employee.id,name:employee.name,position:employee.position,grossSalary:employee.salary,taxes:0,netSalary:0,openingTaxableIncome:prior?.openingTaxableIncome??0,applyBasicDeduction:employee.basicDeduction??prior?.applyBasicDeduction??true};
     });
     if(await commit(rows=>[{id:crypto.randomUUID(),period,employeeEntries,employees:0,totalSalary:0,taxes:0,netPayout:0,status:'Ожидается'},...rows])){
       track('payroll_created',{employees:countOf(employees.length),total:countOf(payrolls.length+1)});setCreating(false);toast.success('Ведомость сохранена');

@@ -182,6 +182,16 @@ test('each owner table blocks another account read update delete and owner/paren
     for(const [name,records] of Object.entries(collections)) await save(db,name,records);
     await rejected(db.query("INSERT INTO public.clients(user_id,type,name,bin_iin) VALUES ($1,'too',' ','123456789012')",[A]));
     await rejected(db.query("UPDATE public.clients SET bin_iin='bad' WHERE id=$1",[client]));
+    // A non-resident may have no БИН/ИИН, only a country other than KZ and a foreign tax number.
+    const nonresident=(bin,country,taxId='')=>db.query("INSERT INTO public.clients(user_id,type,name,bin_iin,country,foreign_tax_id) VALUES ($1,'other','ООО Радуга',$2,$3,$4) RETURNING country, other_type",[A,bin,country,taxId]);
+    await rejected(nonresident('','KZ'));
+    await rejected(nonresident('','ru'));
+    await rejected(nonresident('','RU','x'.repeat(51)));
+    await rejected(nonresident('123','RU'));
+    await assert.rejects(nonresident('','RU','7701234567'),/clients_required_fields/,'type other still needs other_type');
+    await db.query("INSERT INTO public.clients(user_id,type,name,bin_iin,country,foreign_tax_id) VALUES ($1,'ao','БелТрансМаш','','BY','859641357000254110')",[A]);
+    await db.query("INSERT INTO public.clients(user_id,type,name,bin_iin,country) VALUES ($1,'too','Зарегистрированный в РК','123456789012','RU')",[A]);
+    assert.equal((await db.query("SELECT country FROM public.clients WHERE id=$1",[client])).rows[0].country,'KZ','residents default to KZ');
     for(const amount of [0,-1,'NaN']) await rejected(db.query("INSERT INTO public.invoices(user_id,number,client,date,amount) VALUES ($1,'СЧ-X','Клиент','2026-10-31',$2)",[A,amount]));
     await rejected(db.query("UPDATE public.invoices SET due_date='2026-01-01' WHERE id=$1",[invoice]));
     await rejected(db.query("UPDATE public.invoices SET status='unknown' WHERE id=$1",[invoice]));

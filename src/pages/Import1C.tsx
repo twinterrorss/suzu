@@ -20,8 +20,7 @@ import { readXlsx, type Cell } from '@/utils/import1c/xlsx';
 import DumpImport from '@/components/import1c/DumpImport';
 import {
   autoMap, FIELDS, findHeader, KIND_TITLES, nameKey, planImport, summarize,
-  type ClientRecord, type EmployeeRecord, type ImportKind, type InventoryRecord, type Mapping, type RowAction,
-} from '@/utils/import1c/excel';
+  type ClientRecord, type EmployeeRecord, type ImportKind, type InventoryRecord, type Mapping, type RowAction, clientKeys } from '@/utils/import1c/excel';
 
 const HOW_TO: Record<ImportKind, string[]> = {
   clients: [
@@ -70,9 +69,9 @@ const Import1C = () => {
     queryKey: ['import-client-bins', user?.id],
     enabled: Boolean(user) && !isDemo && kind === 'clients',
     queryFn: async () => {
-      const { data, error } = await supabase.from('clients').select('bin_iin').eq('user_id', user!.id);
+      const { data, error } = await supabase.from('clients').select('bin_iin, name, country').eq('user_id', user!.id);
       if (error) throw error;
-      return new Set((data ?? []).map(c => c.bin_iin));
+      return clientKeys(data ?? []);
     },
   });
 

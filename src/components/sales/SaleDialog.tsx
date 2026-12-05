@@ -53,7 +53,7 @@ const SaleDialog: React.FC<SaleDialogProps> = ({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[480px]">
+      <DialogContent className="sm:max-w-[480px] max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>
             {isEdit ? "Редактировать продажу" : "Добавить новую продажу"}
@@ -141,6 +141,15 @@ const SaleDialog: React.FC<SaleDialogProps> = ({
               placeholder="10.06.2024"
             />
           </div>
+          <label className="flex items-start gap-2 text-sm">
+            <input
+              type="checkbox"
+              className="mt-1"
+              checked={Boolean(saleDraft.isReturn)}
+              onChange={(e) => setSaleDraft({ ...saleDraft, isReturn: e.target.checked ? true : undefined })}
+            />
+            <span>Возврат от покупателя<span className="block text-muted-foreground">Уменьшает доход и НДС периода возврата; статус «оплачено» — деньги покупателю вернули</span></span>
+          </label>
           <div className="space-y-2">
             <Label htmlFor="status">Статус *</Label>
             <Select

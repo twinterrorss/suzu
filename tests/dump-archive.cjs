@@ -24,6 +24,7 @@ const SALE1 = g(601), SALE2 = g(602), PURCHASE = g(603), TRANSFER = g(604);
 const PERSON = g(701), PERSON2 = g(702), EMP = g(711), EMP2 = g(712), EMP3 = g(713), POSITION = g(721);
 const PAY_IN = g(611), CASH_OUT = g(612), CARD = g(613), PAY_USD = g(614), CLOSING = g(615), OPENING = g(616);
 const ATTORNEY = g(631), INVOICE = g(632), ADVANCE = g(641), EXTRA_COSTS = g(642), ACT = g(643), FX_PURCHASE = g(644);
+const SALE_RETURN = g(645), PURCHASE_RETURN = g(646), RAW_RETURN = g(647), CUSTOMS = g(648), EAEU = g(649);
 
 const record = (period, dr, cr, sum, extra = {}) => ({
   Recorder: extra.recorder ? { type: 'cc:DocumentRef.' + extra.recorder[0], value: extra.recorder[1] } : { type: 'cc:DocumentRef.ОперацияБух', value: g(999) }, Period: period + 'T12:00:00', Active: 'true',
@@ -41,6 +42,10 @@ function archive({ configuration = 'БухгалтерияДляКазахста
   const files = {
     'ПланСчетов.Типовой': dataFile('ChartOfAccountsObject.Типовой', Object.entries(ACC).map(([code, ref]) => ({ Ref: ref, DeletionMark: 'false', Code: code, Description: 'Счёт ' + code }))),
     'Справочник.Валюты': dataFile('CatalogObject.Валюты', [{ Ref: KZT, DeletionMark: 'false', Code: '398', Description: 'KZT' }, { Ref: USD, DeletionMark: 'false', Code: '840', Description: 'USD' }]),
+    'Справочник.КлассификаторСтранМира': dataFile('CatalogObject.КлассификаторСтранМира', [
+      { Ref: g(811), DeletionMark: 'false', Code: '643', Description: 'РОССИЯ', НаименованиеПолное: 'Российская Федерация', КодАльфа2: 'RU', КодАльфа3: 'RUS' },
+      { Ref: g(812), DeletionMark: 'false', Code: '398', Description: 'КАЗАХСТАН', НаименованиеПолное: 'Республика Казахстан', КодАльфа2: 'KZ', КодАльфа3: 'KAZ' },
+    ]),
     'Справочник.Организации': dataFile('CatalogObject.Организации', [
       { Ref: LLP, DeletionMark: 'false', Description: 'Ромашка', ГоловнаяОрганизация: LLP, ИдентификационныйНомер: '100740567355', НаименованиеПолное: 'ТОО "Ромашка"', ЮрФизЛицо: 'ЮрЛицо', СерияСвидетельстваПоНДС: '12345', НомерСвидетельстваПоНДС: '1234567' },
       { Ref: BRANCH, DeletionMark: 'false', Description: 'Ромашка-Юг (филиал)', ГоловнаяОрганизация: LLP, ИдентификационныйНомер: '101241155910', НаименованиеПолное: 'Филиал ТОО "Ромашка"', ЮрФизЛицо: 'ЮрЛицо', СерияСвидетельстваПоНДС: '', НомерСвидетельстваПоНДС: '' },
@@ -50,7 +55,10 @@ function archive({ configuration = 'БухгалтерияДляКазахста
       { IsFolder: 'true', Ref: g(299), DeletionMark: 'false', Description: 'Покупатели' },
       { IsFolder: 'false', Ref: BUYER, DeletionMark: 'false', Description: 'Мир ТОО', ИдентификационныйКодЛичности: '100440010814', НаименованиеПолное: 'ТОО "Мир"', ЮрФизЛицо: 'ЮрЛицо', ИндивидуальныйПредпринимательАдвокатЧастныйНотариус: 'false', Комментарий: '' },
       { IsFolder: 'false', Ref: SUPPLIER, DeletionMark: 'false', Description: 'Сидоров ИП', ИдентификационныйКодЛичности: '760720402639', НаименованиеПолное: 'ИП Сидоров', ЮрФизЛицо: 'ФизЛицо', ИндивидуальныйПредпринимательАдвокатЧастныйНотариус: 'true', Комментарий: 'поставщик муки' },
-      { IsFolder: 'false', Ref: FOREIGN, DeletionMark: 'false', Description: 'Радуга ООО', ИдентификационныйКодЛичности: '', НаименованиеПолное: 'ООО "Радуга"', ЮрФизЛицо: 'ЮрЛицо', ИндивидуальныйПредпринимательАдвокатЧастныйНотариус: 'false', Комментарий: '' },
+      // A non-resident: no БИН/ИИН, a country and a tax number there.
+      { IsFolder: 'false', Ref: FOREIGN, DeletionMark: 'false', Description: 'Радуга ООО', ИдентификационныйКодЛичности: '', НаименованиеПолное: 'ООО "Радуга"', ЮрФизЛицо: 'ЮрЛицо', ИндивидуальныйПредпринимательАдвокатЧастныйНотариус: 'false', Комментарий: '', СтранаРезидентства: g(811), НомерНалоговойРегистрацииВСтранеРезидентства: '7701234567' },
+      // A resident without a БИН/ИИН: an error to fix in 1C.
+      { IsFolder: 'false', Ref: g(205), DeletionMark: 'false', Description: 'Без номера ТОО', ИдентификационныйКодЛичности: '', НаименованиеПолное: 'ТОО "Без номера"', ЮрФизЛицо: 'ЮрЛицо', ИндивидуальныйПредпринимательАдвокатЧастныйНотариус: 'false', Комментарий: '', СтранаРезидентства: g(812) },
       { IsFolder: 'false', Ref: g(204), DeletionMark: 'true', Description: 'Удалённый', ИдентификационныйКодЛичности: '990101300017', НаименованиеПолное: 'Удалённый', ЮрФизЛицо: 'ЮрЛицо', ИндивидуальныйПредпринимательАдвокатЧастныйНотариус: 'false', Комментарий: '' },
     ]),
     'Справочник.Номенклатура': dataFile('CatalogObject.Номенклатура', [
@@ -100,6 +108,29 @@ function archive({ configuration = 'БухгалтерияДляКазахста
       { Ref: TRANSFER, DeletionMark: 'false', Date: '2017-03-02T12:00:01', Number: 'РМШ00000004', Posted: 'true', ВидОперации: 'ПередачаСтруктурномуПодразделению', ДоговорКонтрагента: OTHER, Комментарий: '', Контрагент: BUYER, Организация: LLP, СуммаВключаетНДС: 'true', СуммаДокумента: '100', Товары: [{ Номенклатура: GOODS, Количество: '1', Сумма: '100', СтавкаНДС: VAT16, СуммаНДС: '13.79' }] },
       { Ref: g(606), DeletionMark: 'false', Date: '2017-03-05T12:00:01', Number: 'ИП00000001', Posted: 'true', ВидОперации: 'ПродажаКомиссия', ДоговорКонтрагента: EMPTY, Комментарий: '', Контрагент: BUYER, Организация: IP, СуммаВключаетНДС: 'true', СуммаДокумента: '300', Товары: [{ Номенклатура: GOODS, Количество: '1', Сумма: '300', СтавкаНДС: NOVAT, СуммаНДС: '0' }] },
     ]),
+    // Returns: from the buyer of part of SALE1, to the supplier of part of PURCHASE, and a customer's raw material after processing.
+    'Документ.ВозвратТоваровОтПокупателя': dataFile('DocumentObject.ВозвратТоваровОтПокупателя', [
+      { Ref: SALE_RETURN, DeletionMark: 'false', Date: '2017-03-25T12:00:00', Number: 'РМШ00000001', Posted: 'true', ВидОперации: 'ВозвратТоваров', ДоговорКонтрагента: EMPTY, ДокументОснование: { type: 'cc:DocumentRef.РеализацияТоваровУслуг', value: SALE1 }, Комментарий: '', Контрагент: BUYER, Организация: LLP, СуммаВключаетНДС: 'true', СуммаДокумента: '116', ВалютаДокумента: KZT,
+        Товары: [{ Номенклатура: GOODS, Количество: '1', Сумма: '116', СтавкаНДС: VAT16, СуммаНДС: '16' }] },
+    ]),
+    'Документ.ВозвратТоваровПоставщику': dataFile('DocumentObject.ВозвратТоваровПоставщику', [
+      { Ref: PURCHASE_RETURN, DeletionMark: 'false', Date: '2017-03-26T12:00:00', Number: 'РМШ00000002', Posted: 'true', ВидОперации: 'Покупка', ДоговорКонтрагента: EMPTY, ДокументОснование: { type: 'cc:DocumentRef.ПоступлениеТоваровУслуг', value: PURCHASE }, Комментарий: '', Контрагент: SUPPLIER, Организация: LLP, СуммаВключаетНДС: 'true', СуммаДокумента: '1000', ВалютаДокумента: KZT,
+        Товары: [{ Номенклатура: FLOUR, Количество: '10', Сумма: '1000', СтавкаНДС: NOVAT, СуммаНДС: '0' }] },
+      { Ref: RAW_RETURN, DeletionMark: 'false', Date: '2017-03-27T12:00:00', Number: 'РМШ00000003', Posted: 'true', ВидОперации: 'ИзПереработки', ДоговорКонтрагента: EMPTY, ДокументОснование: EMPTY, Комментарий: '', Контрагент: SUPPLIER, Организация: LLP, СуммаВключаетНДС: 'false', СуммаДокумента: '75', ВалютаДокумента: KZT,
+        Товары: [{ Номенклатура: FLOUR, Количество: '1', Сумма: '75', СтавкаНДС: NOVAT, СуммаНДС: '0' }] },
+    ]),
+    // Import: a customs declaration with duty, fee and VAT (one line by the offset method), and goods from the EAEU.
+    'Документ.ГТДИмпорт': dataFile('DocumentObject.ГТДИмпорт', [
+      { Ref: CUSTOMS, DeletionMark: 'false', Date: '2017-03-28T12:00:00', Number: 'РМШ00000001', Posted: 'true', Контрагент: SUPPLIER, Организация: LLP, НомерГТД: '55501/280317/0000001', ТаможенныйСбор: '200', СуммаДокумента: '11000',
+        Товары: [
+          { Номенклатура: FLOUR, ТаможеннаяСтоимость: '10000', СуммаПошлины: '500', СуммаПошлиныСпец: '0', СуммаСбора: '200', СуммаНДС: '1260', СтавкаНДС: VAT12, ВидНДС: 'НДС' },
+          { Номенклатура: FLOUR, ТаможеннаяСтоимость: '1000', СуммаПошлины: '0', СуммаПошлиныСпец: '0', СуммаСбора: '0', СуммаНДС: '120', СтавкаНДС: VAT12, ВидНДС: 'НДСМетодомЗачета' },
+        ] },
+    ]),
+    'Документ.ЗаявлениеОВвозеТоваровИУплатеКосвенныхНалогов': dataFile('DocumentObject.ЗаявлениеОВвозеТоваровИУплатеКосвенныхНалогов', [
+      { Ref: EAEU, DeletionMark: 'false', Date: '2017-03-29T12:00:00', Number: 'РМШ00000001', Posted: 'true', Контрагент: SUPPLIER, Организация: LLP, РегистрационныйНомер: '777/290317/1', СуммаДокумента: '600',
+        Товары: [{ Номенклатура: FLOUR, Сумма: '100', СтавкаНДС: VAT12, СуммаНДС: '600', ВидНДС: 'НДСОблагаемыйИмпорт' }] },
+    ]),
     'Документ.ПоступлениеТоваровУслуг': dataFile('DocumentObject.ПоступлениеТоваровУслуг', [
       { Ref: PURCHASE, DeletionMark: 'false', Date: '2017-02-01T09:00:00', Number: 'РМШ00000010', Posted: 'true', ВидОперации: 'ПокупкаКомисия', ДоговорКонтрагента: PURCHASE_CONTRACT, Комментарий: '', Контрагент: SUPPLIER, Организация: LLP, СуммаВключаетНДС: 'true', СуммаДокумента: '5000',
         Товары: [{ Номенклатура: FLOUR, Количество: '50', Сумма: '5000', СтавкаНДС: NOVAT, СуммаНДС: '0' }] },
@@ -142,6 +173,18 @@ function archive({ configuration = 'БухгалтерияДляКазахста
       { Ref: g(623), DeletionMark: 'false', Date: '2017-05-31T12:00:00', Number: 'РМШ00000003', Posted: 'true', Организация: LLP, ПериодРегистрации: '2017-05-01T00:00:00', Начисления: [{ Сотрудник: EMP3, Физлицо: PERSON2, Результат: '70000' }] },
       { Ref: g(624), DeletionMark: 'false', Date: '2026-02-28T12:00:00', Number: 'РМШ00000004', Posted: 'false', Организация: LLP, ПериодРегистрации: '2026-02-01T00:00:00', Начисления: [{ Сотрудник: EMP, Физлицо: PERSON, Результат: '85000' }] },
       { Ref: g(626), DeletionMark: 'false', Date: '2026-03-31T12:00:00', Number: 'РМШ00000005', Posted: 'true', Организация: LLP, ПериодРегистрации: '2026-03-01T00:00:00', Начисления: [{ Сотрудник: EMP, Физлицо: PERSON, Результат: '90000' }] },
+    ]),
+    'Справочник.ВычетыИПН': dataFile('CatalogObject.ВычетыИПН', [
+      { Ref: g(831), DeletionMark: 'false', Code: '000000014', Description: 'Базовый вычет', PredefinedDataName: 'БазовыйНалоговыйВычет' },
+      { Ref: g(832), DeletionMark: 'false', Code: '000000008', Description: 'Расходы на оплату медицинских услуг', PredefinedDataName: 'НаОплатуМедицинскихУслуг' },
+    ]),
+    // The basic deduction from January; from March the employee withdraws it (НаличиеЗаявления = false).
+    'Документ.ЗаявлениеНаПредоставлениеВычетовИПН': dataFile('DocumentObject.ЗаявлениеНаПредоставлениеВычетовИПН', [
+      { Ref: g(841), DeletionMark: 'false', Date: '2026-01-05T09:00:00', Number: 'РМШ00000001', Posted: 'true', Организация: LLP, Сотрудник: PERSON, Месяц: '2026-01-01T00:00:00', МесяцЗавершения: '0001-01-01T00:00:00', НаличиеЗаявления: 'true',
+        Вычеты: [{ ВидВычетаИПН: g(831), ПредоставлятьВычет: 'true', Основание: '' }, { ВидВычетаИПН: g(832), ПредоставлятьВычет: 'true', Основание: '' }] },
+      { Ref: g(842), DeletionMark: 'false', Date: '2026-03-02T09:00:00', Number: 'РМШ00000002', Posted: 'true', Организация: LLP, Сотрудник: PERSON, Месяц: '2026-03-01T00:00:00', МесяцЗавершения: '0001-01-01T00:00:00', НаличиеЗаявления: 'false', Вычеты: [] },
+      { Ref: g(843), DeletionMark: 'false', Date: '2026-04-02T09:00:00', Number: 'РМШ00000003', Posted: 'false', Организация: LLP, Сотрудник: PERSON, Месяц: '2026-04-01T00:00:00', МесяцЗавершения: '0001-01-01T00:00:00', НаличиеЗаявления: 'true',
+        Вычеты: [{ ВидВычетаИПН: g(831), ПредоставлятьВычет: 'true', Основание: '' }] },
     ]),
     'Документ.РасчетУдержанийРаботниковОрганизаций': dataFile('DocumentObject.РасчетУдержанийРаботниковОрганизаций', [
       { Ref: g(625), DeletionMark: 'false', Date: '2026-01-31T12:00:00', Number: 'РМШ00000001', Posted: 'true', Организация: LLP, ПериодРегистрации: '2026-01-01T00:00:00',
@@ -189,7 +232,7 @@ function archive({ configuration = 'БухгалтерияДляКазахста
     contents.push(`<File xmlns="http://www.1c.ru/1cFresh/Data/Dump/1.0.2.1"><Name>${name}</Name><Directory>Data</Directory><Type>InfobaseData</Type><Size>${Buffer.byteLength(xml)}</Size><DataType>${type}</DataType><Count>${(xml.match(/<DumpElement>/g) ?? []).length}</Count></File>`);
   });
   // Documents Suzu does not read are only counted from PackageContents.xml; their files are never opened.
-  Object.entries({ 'Документ.ПринятиеКУчетуОС': 3, 'Документ.ВозвратТоваровОтПокупателя': 1, 'Документ.ЗакрытиеМесяца': 2, 'Документ.СчетФактураВыданный': 4 }).forEach(([type, count], i) => {
+  Object.entries({ 'Документ.ПринятиеКУчетуОС': 3, 'Документ.ВозвратЗарплатыРаботниковОрганизаций': 1, 'Документ.ЗакрытиеМесяца': 2, 'Документ.СчетФактураВыданный': 4 }).forEach(([type, count], i) => {
     contents.push(`<File xmlns="http://www.1c.ru/1cFresh/Data/Dump/1.0.2.1"><Name>${g(2000 + i).replace(/^0+/, 'b')}.xml</Name><Directory>Data</Directory><Type>InfobaseData</Type><Size>100</Size><DataType>${type}</DataType><Count>${count}</Count></File>`);
   });
   return zip([
@@ -202,5 +245,5 @@ function archive({ configuration = 'БухгалтерияДляКазахста
 
 module.exports = {
   archive, LLP, BRANCH, IP, BUYER, SUPPLIER, FOREIGN, GOODS, FLOUR, SERVICE, SALE_CONTRACT, PURCHASE_CONTRACT, WITHOUT, OTHER, SALE1, SALE2, PURCHASE,
-  EMP, EMP2, EMP3, PERSON, PAY_IN, CASH_OUT, CARD, PAY_USD, CLOSING, ATTORNEY, INVOICE, ADVANCE, EXTRA_COSTS, ACT, FX_PURCHASE,
+  EMP, EMP2, EMP3, PERSON, PAY_IN, CASH_OUT, CARD, PAY_USD, CLOSING, ATTORNEY, INVOICE, ADVANCE, EXTRA_COSTS, ACT, FX_PURCHASE, SALE_RETURN, PURCHASE_RETURN, RAW_RETURN, CUSTOMS, EAEU,
 };

@@ -130,6 +130,16 @@ test('server: VAT formula parity, sales VAT only for payers, verbatim records su
     // Expenses record the supplier's VAT whatever the company status.
     await save(db,'expenses',[V.withVat({id:'e1',title:'Аренда',category:'Офис',date:'2026-11-01',amount:58000,status:'оплачено'},'16')],0);
     await rejected(save(db,'expenses',[{...V.withVat({id:'e1',title:'Аренда',category:'Офис',date:'2026-11-01',amount:58000,status:'оплачено'},'16'),vatAmount:1}],1));
+    // A return keeps a positive amount with isReturn: true; import VAT is an expense without a rate.
+    const rent=V.withVat({id:'e1',title:'Аренда',category:'Офис',date:'2026-11-01',amount:58000,status:'оплачено'},'16');
+    const importVat={id:'e2',title:'НДС на импорт, ГТД 1',category:'Таможенные платежи',date:'2026-11-02',amount:1600,status:'оплачено',importVat:true,customsValue:10000};
+    await save(db,'expenses',[rent,{...rent,id:'e3',isReturn:true},importVat],1);
+    await rejected(save(db,'expenses',[{...rent,id:'e3',isReturn:false}],2),/возврата/);
+    await rejected(save(db,'expenses',[{...rent,id:'e3',amount:-58000,vatAmount:-8000,isReturn:true}],2));
+    await rejected(save(db,'expenses',[{...importVat,vatRate:'none',vatAmount:0}],2),/нет ставки/);
+    await rejected(save(db,'expenses',[{...importVat,customsValue:-1}],2),/таможенная стоимость/);
+    await rejected(save(db,'expenses',[{...rent,customsValue:1}],2),/только у НДС на импорт/);
+    await rejected(save(db,'sales',[{...sale('s9',100,'none'),importVat:true}],3),/только у расходов/);
 
     const insert=(rate,vat,amount=1160)=>db.query("INSERT INTO public.invoices(user_id,number,client,date,amount,vat_rate,vat_amount) VALUES ($1,'СЧ','Клиент','2026-11-27',$2,$3,$4)",[A,amount,rate,vat]);
     await insert(null,null);
@@ -154,4 +164,21 @@ test('server: VAT formula parity, sales VAT only for payers, verbatim records su
     await assert.rejects(fromOneC(''),e=>e.code==='23514');
     await fromOneC(null);
   } finally { await db.close(); }
+});
+
+test('returns count with a minus: income, VAT, input VAT and the 910 income of the period go down',()=>{
+  const {signed,signedAmount}=require('../src/lib/returns.ts');
+  const {halfYearIncome}=require('../src/utils/declarations/form910.ts');
+  const {ledgerInputVat}=require('../src/utils/declarations/form300.ts');
+  const sale={id:'s1',date:'10.02.2026',amount:1160,vatRate:'16',vatAmount:160};
+  const back={id:'s2',date:'20.02.2026',amount:116,vatRate:'16',vatAmount:16,isReturn:true};
+  assert.deepEqual(signed(back),{...back,amount:-116,vatAmount:-16});
+  assert.equal(signed(sale),sale,'other records are left as they are');
+  assert.equal(signedAmount(back),-116);
+  const ledger=[sale,back].map(signed);
+  const totals=V.summarizeVat(ledger,'2026-01-01','2026-03-31');
+  assert.deepEqual([totals.byRate['16'].gross,totals.byRate['16'].vat,totals.vat],[1044,144,144]);
+  assert.deepEqual(V.netOfVat(ledger,true).map(r=>r.amount),[1000,-100],'the VAT of a return is removed too');
+  assert.equal(halfYearIncome(ledger,2026,1),900);
+  assert.equal(ledgerInputVat([{date:'01.02.2026',amount:5800,vatRate:'16',vatAmount:800},{date:'05.02.2026',amount:1160,vatRate:'16',vatAmount:160,isReturn:true}].map(signed),2026,1),640);
 });

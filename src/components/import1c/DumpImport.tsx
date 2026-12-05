@@ -26,7 +26,7 @@ import {
   type AttorneyRecord, type DumpContract, type DumpEmployee, type DumpInventory, type DumpPayroll, type DumpPlan, type DumpSection,
   type ExpenseRecord, type SaleRecord, type TransactionRecord,
 } from '@/utils/import1c/dumpPlan';
-import { summarize, type PlannedRow, type RowAction } from '@/utils/import1c/excel';
+import { summarize, type PlannedRow, type RowAction, clientKeys } from '@/utils/import1c/excel';
 
 const ACTION_LABEL: Record<RowAction, string> = { add: 'Добавить', update: 'Обновить', skip: 'Пропуск', error: 'Ошибка' };
 const ACTION_VARIANT: Record<RowAction, 'default' | 'secondary' | 'outline' | 'destructive'> = { add: 'default', update: 'secondary', skip: 'outline', error: 'destructive' };
@@ -67,9 +67,9 @@ const DumpImport = () => {
     queryKey: ['import-client-bins', user?.id],
     enabled: Boolean(user) && !isDemo && Boolean(data),
     queryFn: async () => {
-      const { data: rows, error } = await supabase.from('clients').select('bin_iin').eq('user_id', user!.id);
+      const { data: rows, error } = await supabase.from('clients').select('bin_iin, name, country').eq('user_id', user!.id);
       if (error) throw error;
-      return new Set((rows ?? []).map(c => c.bin_iin));
+      return clientKeys(rows ?? []);
     },
   });
   const invoicesQuery = useQuery({

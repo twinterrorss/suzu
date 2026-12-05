@@ -17,6 +17,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { signedAmount } from '@/lib/returns';
 
 const money = (value: number) => new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 0 }).format(value) + ' ₸';
 const STATUS_VARIANT: Record<ContractStatus, 'default' | 'secondary' | 'outline' | 'destructive'> = {
@@ -37,8 +38,8 @@ const Contracts = () => {
   const company: ContractRequisites = profile ?? {};
 
   const operations = useMemo(() => ({
-    sale: sales.map((s): LinkedOperation => ({ id: s.id, date: s.date, amount: s.amount, status: s.status, contractId: s.contractId, label: `Продажа ${s.invoiceNumber} · ${s.client}` })),
-    purchase: expenses.map((x): LinkedOperation => ({ id: x.id, date: x.date, amount: x.amount, status: x.status, contractId: x.contractId, label: `${x.title} · ${x.category}` })),
+    sale: sales.map((s): LinkedOperation => ({ id: s.id, date: s.date, amount: signedAmount(s), status: s.status, contractId: s.contractId, label: `${s.isReturn ? 'Возврат' : 'Продажа'} ${s.invoiceNumber} · ${s.client}` })),
+    purchase: expenses.map((x): LinkedOperation => ({ id: x.id, date: x.date, amount: signedAmount(x), status: x.status, contractId: x.contractId, label: `${x.title} · ${x.category}` })),
   }), [sales, expenses]);
   const rows = useMemo(() => contracts.map(contract => {
     const execution = contractExecution(contract, operations[contract.direction]);

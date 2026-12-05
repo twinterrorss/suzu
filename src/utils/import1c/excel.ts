@@ -107,6 +107,8 @@ export function clientType(name: string, kind: string): { type: 'too' | 'ip' | '
   if (/^(тоо|жшс)[\s«"']|товарищество с ограниченной|жауапкершілігі шектеулі/.test(n)) return { type: 'too', other_type: '' };
   if (/^(ао|ақ|оао|зао|пао)[\s«"']|акционерное общество|акционерлік қоғам/.test(n)) return { type: 'ao', other_type: '' };
   if (/^(ип|жк)[\s«"']|индивидуальный предприниматель|жеке кәсіпкер/.test(n)) return { type: 'ip', other_type: '' };
+  // Russian and other CIS limited companies (non-residents): no such form in Kazakhstan.
+  if (/^ооо[\s«"']|^общество с ограниченной ответственностью/.test(n)) return { type: 'other', other_type: 'ООО' };
   const k = kind.toLowerCase();
   if (/физ/.test(k)) return { type: 'private', other_type: '' };
   if (/юр/.test(k)) return { type: 'other', other_type: 'Юридическое лицо' };
@@ -116,10 +118,22 @@ export function clientType(name: string, kind: string): { type: 'too' | 'ip' | '
 export type RowAction = 'add' | 'update' | 'skip' | 'error';
 export interface PlannedRow<T> { row: number; action: RowAction; message?: string; record?: T; name: string }
 
-export interface ClientRecord { type: string; other_type: string; name: string; bin_iin: string; phone: string | null; email: string | null; address: string | null; contact_person: string | null; notes: string | null }
+export interface ClientRecord {
+  type: string; other_type: string; name: string; bin_iin: string; phone: string | null; email: string | null; address: string | null; contact_person: string | null; notes: string | null;
+  /** Non-residents only: ISO 3166 alpha-2 country and tax number there; bin_iin is then ''. */
+  country?: string; foreign_tax_id?: string;
+}
+
+/** The key of a client without БИН/ИИН (a non-resident) among existing ones: country and name. */
+export const nonresidentKey = (country: string, name: string) => `${country}|${nameKey(name)}`;
+
+/** Keys of the clients already in Suzu for Existing.clientBins. */
+export const clientKeys = (rows: readonly { bin_iin: string; name: string; country?: string | null }[]) =>
+  new Set(rows.map(c => c.bin_iin || nonresidentKey(c.country ?? '', c.name)));
 export interface InventoryRecord { id: string; code: string; name: string; category: string; quantity: number; price: number; value: number; color: string; status: 'В наличии' | 'Мало' | 'Нет в наличии' }
 export interface EmployeeRecord { id: string; name: string; position: string; employmentType: string; salary: number; hireDate: string; avatarText: string }
 
+/** clientBins holds the БИН/ИИН of existing clients and, for non-residents, their nonresidentKey. */
 export interface Existing { clientBins: Set<string>; inventory: InventoryRecord[]; employeeNames: Set<string> }
 
 const isBlank = (cells: Cell[]) => cells.every(c => c === null || String(c).trim() === '');

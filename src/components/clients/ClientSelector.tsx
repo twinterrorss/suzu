@@ -8,12 +8,15 @@ import { Button } from '@/components/ui/button';
 import { Plus } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import ClientDialog from './ClientDialog';
+import { clientIdLabel } from '@/lib/clients';
 
 type Client = {
   id: string;
   name: string;
   bin_iin: string;
   type: string;
+  country: string;
+  foreign_tax_id: string;
 };
 
 interface Props {
@@ -46,7 +49,7 @@ const ClientSelector: React.FC<Props> = ({
     const fetchClients = async () => {
       const { data } = await supabase
         .from("clients")
-        .select("id, name, bin_iin, type").eq("user_id", user.id)
+        .select("id, name, bin_iin, type, country, foreign_tax_id").eq("user_id", user.id)
         .order('name');
       if (active) setClients(data || []);
     };
@@ -117,7 +120,7 @@ const ClientSelector: React.FC<Props> = ({
                 onMouseDown={() => handleClientSelect(client)}
               >
                 <div className="font-medium">{client.name}</div>
-                <div className="text-xs text-gray-500">{client.bin_iin}</div>
+                <div className="text-xs text-gray-500">{clientIdLabel(client)}</div>
               </div>
             ))}
           </div>

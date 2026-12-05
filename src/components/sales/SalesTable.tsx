@@ -6,6 +6,7 @@ import { Edit, ReceiptText, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Sale } from '@/hooks/useSalesLogic';
 import { VAT_RATE_SHORT } from '@/utils/vat';
+import { RETURN_BADGE } from '@/lib/returns';
 
 interface SalesTableProps {
   sales: Sale[];
@@ -25,7 +26,7 @@ const SalesTable: React.FC<SalesTableProps> = ({
     {
       header: 'Номер счета',
       accessorKey: 'invoiceNumber' as keyof Sale,
-      cell: (sale: Sale) => <span>{sale.invoiceNumber}{sale.openingBalance && <span className="ml-2 whitespace-nowrap rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-700">Долг на начало</span>}</span>,
+      cell: (sale: Sale) => <span>{sale.invoiceNumber}{sale.openingBalance && <span className="ml-2 whitespace-nowrap rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-700">Долг на начало</span>}{sale.isReturn && <span className={RETURN_BADGE}>Возврат</span>}</span>,
     },
     {
       header: 'Клиент',
@@ -38,7 +39,7 @@ const SalesTable: React.FC<SalesTableProps> = ({
     {
       header: 'Сумма',
       accessorKey: 'amount' as keyof Sale,
-      cell: (sale: Sale) => <span>{sale.amount} ₸</span>,
+      cell: (sale: Sale) => <span>{sale.isReturn ? '−' : ''}{sale.amount} ₸</span>,
       className: 'text-right'
     },
     {
@@ -77,7 +78,9 @@ const SalesTable: React.FC<SalesTableProps> = ({
       label: 'Выписать ЭСФ',
       onClick: (sale: Sale) => sale.openingBalance
         ? toast.info('Это долг покупателя на начало учёта: счёт-фактура по нему выписан до перехода в Suzu')
-        : navigate('/esf/new?sale=' + encodeURIComponent(sale.id)),
+        : sale.isReturn
+          ? toast.info('По возврату выписывается исправленный или дополнительный ЭСФ к ЭСФ продажи — в ИС ЭСФ')
+          : navigate('/esf/new?sale=' + encodeURIComponent(sale.id)),
       icon: <ReceiptText className="h-4 w-4" />
     },
     {

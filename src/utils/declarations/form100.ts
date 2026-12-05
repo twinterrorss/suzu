@@ -3,7 +3,7 @@
 // From the ledger: income from sales without VAT (100.01.001 I), purchases from expenses without
 // offset VAT (100.01.022 III), payroll and employer contributions (100.01.035) and social tax
 // (100.01.037). Other lines are entered by hand; lines this app cannot know are zero.
-import { cents, money } from '../kazakhstanTaxCalculations';
+import { cents, money, signedCents } from '../kazakhstanTaxCalculations';
 import { isoDay, taxDeadline } from '../dates';
 import type { PayrollRecord } from '../payroll';
 import { draftYearWarning } from '@/lib/taxYears';
@@ -40,15 +40,17 @@ export const emptyData100 = (company: Company): Data100 => ({
 
 export const CIT_RATE = 20;
 
-interface Source { date: string; amount: number; vatAmount?: unknown }
+interface Source { date: string; amount: number; vatAmount?: unknown; importVat?: unknown }
 /** Sum of amounts dated in the year; with `withoutVat` the VAT part is excluded. */
 function yearTotal(records: readonly Source[], year: number, withoutVat: boolean): bigint {
   let total = 0n;
   for (const record of records) {
     const day = isoDay(record.date);
     if (!day?.startsWith(`${year}-`)) continue;
-    const vat = withoutVat && typeof record.vatAmount === 'number' ? cents(record.vatAmount) : 0n;
-    total += cents(record.amount) - vat;
+    // Import VAT taken to offset is not an expense.
+    if (withoutVat && record.importVat === true) continue;
+    const vat = withoutVat && typeof record.vatAmount === 'number' ? signedCents(record.vatAmount) : 0n;
+    total += signedCents(record.amount) - vat;
   }
   return tenge(total);
 }

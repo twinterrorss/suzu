@@ -23,6 +23,10 @@ export interface DumpCounterparty {
   /** 1C «ЮрФизЛицо»: ЮрЛицо or ФизЛицо. */
   legalForm: string;
   entrepreneur: boolean; comment: string;
+  /** Country of residence (a reference to КлассификаторСтранМира, see DumpData.countries), '' when not filled. */
+  country: string;
+  /** Tax number in the country of residence, for non-residents. */
+  foreignTaxId: string;
 }
 export interface DumpContact { phones: string[]; emails: string[]; addresses: string[] }
 export interface DumpItem { ref: string; code: string; article: string; name: string; group: string; service: boolean }
@@ -63,6 +67,10 @@ export interface DumpDocument {
   vatIncluded: boolean;
   lines: DumpDocumentLine[];
   comment: string;
+  /** A return: from the buyer (kind sale) or to the supplier (kind purchase); reduces income or expenses. */
+  isReturn: boolean;
+  /** The document a return is based on (the sale or the purchase), '' when not filled. */
+  basis: string;
 }
 export interface Balance { quantity: number; amount: number }
 
@@ -99,6 +107,32 @@ export interface DumpPay {
   gross: number; ipn: number; opv: number; vosms: number;
   /** The standard deduction was applied in 1C this month. */
   deduction: boolean;
+  /** The IIT of the month was calculated in 1C (РасчетУдержаний); until then `deduction` says nothing. */
+  ipnCalculated: boolean;
+}
+/**
+ * Import: a customs declaration (ГТДИмпорт) with duty, customs fee and import VAT, or an application for
+ * import from the EAEU (ЗаявлениеОВвозеТоваров…) with the VAT paid to the tax authority. Amounts in tenge.
+ */
+export interface DumpCustoms {
+  ref: string; kind: 'customs' | 'eaeu'; organization: string; date: string; number: string;
+  /** Declaration number (НомерГТД) or registration number of the application. */
+  declaration: string;
+  counterparty: string; duty: number; fee: number;
+  /** Import VAT paid. */
+  vat: number;
+  /** VAT base: customs value with duty, or the value of goods from the EAEU. */
+  base: number;
+  /** VAT by the offset method (not paid, accrued and offset at once). */
+  vatOffsetMethod: number;
+}
+/** An employee's application for IIT deductions (ЗаявлениеНаПредоставлениеВычетовИПН), from `month` to `end` (yyyy-mm, '' for open-ended). */
+export interface DumpDeductionApplication {
+  organization: string; date: string; employee: string; month: string; end: string;
+  /** False when the application withdraws the deductions (НаличиеЗаявления = false). */
+  present: boolean;
+  /** Kinds granted (Справочник.ВычетыИПН references). */
+  granted: string[];
 }
 export interface DumpAttorney { ref: string; organization: string; date: string; number: string; expiry: string | null; person: string; from: string; counterparty: string; goods: string[] }
 export interface DumpInvoice { ref: string; organization: string; date: string; number: string; counterparty: string; amount: number; foreign: boolean; vatIncluded: boolean; lines: DumpDocumentLine[] }
@@ -107,6 +141,8 @@ export interface DumpData {
   configuration: string; version: string; created: string;
   organizations: DumpOrganization[];
   counterparties: Map<string, DumpCounterparty>;
+  /** Countries by reference: ISO 3166 alpha-2 code (KZ) and name. */
+  countries: Map<string, { code: string; name: string }>;
   contacts: Map<string, DumpContact>;
   items: Map<string, DumpItem>;
   employees: DumpEmployee[];
@@ -136,6 +172,10 @@ export interface DumpData {
   invoices: DumpInvoice[];
   /** Documents of types Suzu does not read, by type (without «Документ.»), from PackageContents.xml. */
   otherDocuments: Map<string, number>;
+  /** IIT deduction kinds: reference → predefined name (БазовыйНалоговыйВычет, Стандартный1МЗП…). */
+  deductionKinds: Map<string, string>;
+  deductionApplications: DumpDeductionApplication[];
+  customs: DumpCustoms[];
 }
 
 export class DumpError extends Error {}
@@ -153,10 +193,12 @@ const STOCK_ACCOUNTS = /^13[1235]/;
 
 /**
  * The part of an entry that makes the tenge total of a foreign document: the buyer's debit (Дт 121x) for
- * a sale, the supplier's credit (Кт 331x) for a purchase, the accountable person's credit (Кт 125x) for
+ * a sale, the supplier's credit (Кт 331x) for a purchase (the other way round for returns), the accountable person's credit (Кт 125x) for
  * an advance report, except payments to suppliers and advances out of it.
  */
-function tengeTurnover(doc: Pick<DumpDocument, 'kind' | 'type'>, dr: string, cr: string, amount: number): number {
+function tengeTurnover(doc: Pick<DumpDocument, 'kind' | 'type' | 'isReturn'>, dr: string, cr: string, amount: number): number {
+  // A return reverses the settlement: credit of the buyer, debit of the supplier.
+  if (doc.isReturn) return doc.kind === 'sale' ? (cr.startsWith('121') ? amount : 0) : (dr.startsWith('331') ? amount : 0);
   if (doc.kind === 'sale') return dr.startsWith('121') ? amount : 0;
   if (doc.type === 'АвансовыйОтчет') return cr.startsWith('125') && !/^(12|16|33)/.test(dr) ? amount : 0;
   return cr.startsWith('331') ? amount : 0;
@@ -176,16 +218,18 @@ const PAYMENT_DOCUMENTS: Record<string, [MoneyChannel, 'in' | 'out']> = {
   ПлатежноеПоручениеИсходящее: ['bank', 'out'], ПлатежныйОрдерСписаниеДенежныхСредств: ['bank', 'out'],
   ПриходныйКассовыйОрдер: ['cash', 'in'], РасходныйКассовыйОрдер: ['cash', 'out'], ОплатаОтПокупателяПлатежнойКартой: ['card', 'in'],
 };
+/** Returns: from the buyer reduce sales, to the supplier reduce purchases. */
+const RETURN_DOCUMENTS: Record<string, 'sale' | 'purchase'> = { ВозвратТоваровОтПокупателя: 'sale', ВозвратТоваровПоставщику: 'purchase' };
 const PAYROLL_DOCUMENTS = ['НачислениеЗарплатыРаботникамОрганизаций', 'РасчетУдержанийРаботниковОрганизаций'];
-const OTHER_DOCUMENTS = ['Доверенность', 'СчетНаОплатуПокупателю'];
+const OTHER_DOCUMENTS = ['Доверенность', 'СчетНаОплатуПокупателю', 'ЗаявлениеНаПредоставлениеВычетовИПН', 'ГТДИмпорт', 'ЗаявлениеОВвозеТоваровИУплатеКосвенныхНалогов'];
 
 /** Types read, in this order: catalogs before the documents and the register that refer to them. */
 const TYPES = [
-  'ПланСчетов.Типовой', 'Справочник.Валюты', 'Справочник.Организации', 'Справочник.Контрагенты', 'Справочник.Номенклатура',
+  'ПланСчетов.Типовой', 'Справочник.Валюты', 'Справочник.КлассификаторСтранМира', 'Справочник.Организации', 'Справочник.Контрагенты', 'Справочник.Номенклатура',
   'Справочник.ДолжностиОрганизаций', 'Справочник.ФизическиеЛица', 'Справочник.СотрудникиОрганизаций',
-  'Справочник.ДоговорыКонтрагентов', 'Справочник.СтавкиНДС', 'РегистрСведений.КонтактнаяИнформация',
+  'Справочник.ДоговорыКонтрагентов', 'Справочник.СтавкиНДС', 'Справочник.ВычетыИПН', 'РегистрСведений.КонтактнаяИнформация',
   'РегистрСведений.ПлановыеНачисленияРаботниковОрганизаций',
-  ...[...SALE_DOCUMENTS, ...PURCHASE_DOCUMENTS, ...Object.keys(PAYMENT_DOCUMENTS), ...PAYROLL_DOCUMENTS, ...OTHER_DOCUMENTS].map(t => 'Документ.' + t),
+  ...[...SALE_DOCUMENTS, ...PURCHASE_DOCUMENTS, ...Object.keys(RETURN_DOCUMENTS), ...Object.keys(PAYMENT_DOCUMENTS), ...PAYROLL_DOCUMENTS, ...OTHER_DOCUMENTS].map(t => 'Документ.' + t),
   'РегистрБухгалтерии.Типовой',
 ];
 
@@ -216,7 +260,7 @@ const STAGES: Record<string, string> = {
   'Справочник.Номенклатура': 'Номенклатура', 'Справочник.ДолжностиОрганизаций': 'Должности', 'Справочник.ФизическиеЛица': 'Физические лица',
   'Справочник.СотрудникиОрганизаций': 'Сотрудники', 'Справочник.ДоговорыКонтрагентов': 'Договоры', 'Справочник.СтавкиНДС': 'Ставки НДС',
   'РегистрСведений.КонтактнаяИнформация': 'Контактная информация', 'РегистрСведений.ПлановыеНачисленияРаботниковОрганизаций': 'Оклады',
-  'РегистрБухгалтерии.Типовой': 'Проводки', 'Справочник.Валюты': 'Валюты',
+  'РегистрБухгалтерии.Типовой': 'Проводки', 'Справочник.Валюты': 'Валюты', 'Справочник.КлассификаторСтранМира': 'Страны',
 };
 const stage = (type: string) => STAGES[type] ?? (type.startsWith('Документ.') ? 'Документы' : 'Справочники');
 
@@ -245,10 +289,10 @@ export async function readDump(blob: Blob, onProgress: Progress = () => {}): Pro
 
   const data: DumpData = {
     configuration: info.name, version: info.version, created: info.created,
-    organizations: [], counterparties: new Map(), contacts: new Map(), items: new Map(), employees: [], salaries: new Map(),
+    organizations: [], counterparties: new Map(), countries: new Map(), contacts: new Map(), items: new Map(), employees: [], salaries: new Map(),
     contracts: new Map(), documents: [], vatRates: new Map(), stock: new Map(),
     settlements: { byDocument: new Map(), byContract: new Map() }, lastEntry: null,
-    payments: [], money: new Map(), moneyMoves: new Map(), debts: new Map(), pay: new Map(), people: new Map(), attorneys: [], invoices: [], otherDocuments,
+    payments: [], money: new Map(), moneyMoves: new Map(), debts: new Map(), pay: new Map(), people: new Map(), attorneys: [], invoices: [], otherDocuments, deductionKinds: new Map(), deductionApplications: [], customs: [],
   };
   const accounts = new Map<string, string>();
   const folders = new Map<string, string>();
@@ -290,11 +334,12 @@ export async function readDump(blob: Blob, onProgress: Progress = () => {}): Pro
     const folder = bool(field(o, 'IsFolder'));
     const type = fullType.startsWith('Документ.') ? fullType.slice(9) : fullType;
     const posted = !deleted && field(o, 'Posted') === 'true';
-    if (SALE_DOCUMENTS.includes(type) || PURCHASE_DOCUMENTS.includes(type)) { if (posted) readDocument(type, o); return; }
+    if (SALE_DOCUMENTS.includes(type) || PURCHASE_DOCUMENTS.includes(type) || type in RETURN_DOCUMENTS) { if (posted) readDocument(type, o); return; }
     if (type in PAYMENT_DOCUMENTS) { if (posted) readPayment(type, o); return; }
     if (PAYROLL_DOCUMENTS.includes(type)) { if (posted) readPayroll(type, o); return; }
     switch (type) {
       case 'ПланСчетов.Типовой': accounts.set(field(o, 'Ref'), field(o, 'Code')); break;
+      case 'Справочник.КлассификаторСтранМира': data.countries.set(field(o, 'Ref'), { code: field(o, 'КодАльфа2').trim().toUpperCase(), name: clean(field(o, 'НаименованиеПолное')) || clean(field(o, 'Description')) }); break;
       case 'Справочник.Валюты': currencies.set(field(o, 'Ref'), { code: field(o, 'Code').trim(), name: clean(field(o, 'Description')) }); break;
       case 'Справочник.Организации':
         if (deleted) break;
@@ -310,6 +355,7 @@ export async function readDump(blob: Blob, onProgress: Progress = () => {}): Pro
           ref: field(o, 'Ref'), name: clean(field(o, 'Description')), fullName: clean(field(o, 'НаименованиеПолное')),
           binIin: field(o, 'ИдентификационныйКодЛичности').replace(/\D/g, ''), legalForm: field(o, 'ЮрФизЛицо'),
           entrepreneur: bool(field(o, 'ИндивидуальныйПредпринимательАдвокатЧастныйНотариус')), comment: field(o, 'Комментарий').trim(),
+          country: ref(field(o, 'СтранаРезидентства')), foreignTaxId: field(o, 'НомерНалоговойРегистрацииВСтранеРезидентства').trim().slice(0, 50),
         });
         break;
       case 'Справочник.Номенклатура':
@@ -374,6 +420,42 @@ export async function readDump(blob: Blob, onProgress: Progress = () => {}): Pro
           if (!current || period > current.period || (period === current.period && amount > current.amount)) salaryPeriods.set(employee, { period, amount });
         }
         break;
+      case 'Справочник.ВычетыИПН': data.deductionKinds.set(field(o, 'Ref'), field(o, 'PredefinedDataName')); break;
+      case 'ЗаявлениеНаПредоставлениеВычетовИПН': {
+        const month = dumpDate(field(o, 'Месяц'))?.slice(0, 7);
+        if (!posted || !month) break;
+        data.deductionApplications.push({
+          organization: field(o, 'Организация'), date: dumpDate(field(o, 'Date')) ?? '', employee: field(o, 'Сотрудник'), month,
+          end: dumpDate(field(o, 'МесяцЗавершения'))?.slice(0, 7) ?? '', present: field(o, 'НаличиеЗаявления') !== 'false',
+          granted: all(o, 'Вычеты').filter(row => field(row, 'ПредоставлятьВычет') === 'true').map(row => field(row, 'ВидВычетаИПН')),
+        });
+        break;
+      }
+      case 'ГТДИмпорт':
+      case 'ЗаявлениеОВвозеТоваровИУплатеКосвенныхНалогов': {
+        const date = dumpDate(field(o, 'Date'));
+        if (!posted || !date) break;
+        const customs = type === 'ГТДИмпорт';
+        let duty = 0, fee = 0, vat = 0, base = 0, offset = 0;
+        for (const row of all(o, 'Товары')) {
+          const rowVat = num(field(row, 'СуммаНДС'));
+          duty += num(field(row, 'СуммаПошлины')) + num(field(row, 'СуммаПошлиныСпец'));
+          fee += num(field(row, 'СуммаСбора'));
+          if (field(row, 'ВидНДС') === 'НДСМетодомЗачета') { offset += rowVat; continue; }
+          vat += rowVat;
+          // The VAT base of a customs declaration is the customs value with duty; from the EAEU, VAT at its rate.
+          const rate = data.vatRates.get(field(row, 'СтавкаНДС'))?.rate ?? 0;
+          base += customs ? num(field(row, 'ТаможеннаяСтоимость')) + num(field(row, 'СуммаПошлины')) + num(field(row, 'СуммаПошлиныСпец'))
+            : rate > 0 ? rowVat * 100 / rate : 0;
+        }
+        if (customs && !all(o, 'Товары').length) fee = num(field(o, 'ТаможенныйСбор'));
+        data.customs.push({
+          ref: field(o, 'Ref'), kind: customs ? 'customs' : 'eaeu', organization: field(o, 'Организация'), date, number: field(o, 'Number').trim(),
+          declaration: (field(o, customs ? 'НомерГТД' : 'РегистрационныйНомер') || field(o, 'НомерВходящегоДокумента')).trim(),
+          counterparty: ref(field(o, 'Контрагент')), duty: round2(duty), fee: round2(fee), vat: round2(vat), base: round2(base), vatOffsetMethod: round2(offset),
+        });
+        break;
+      }
       case 'Доверенность': {
         const date = dumpDate(field(o, 'Date'));
         if (deleted || !date) break;
@@ -487,13 +569,14 @@ export async function readDump(blob: Blob, onProgress: Progress = () => {}): Pro
     const currency = field(o, 'ВалютаДокумента');
     const foreign = isForeign(currency);
     const doc: DumpDocument = {
-      ref: field(o, 'Ref'), kind: SALE_DOCUMENTS.includes(type) ? 'sale' : 'purchase', type,
+      ref: field(o, 'Ref'), kind: RETURN_DOCUMENTS[type] ?? (SALE_DOCUMENTS.includes(type) ? 'sale' : 'purchase'), type,
       organization: field(o, 'Организация'), date, number: field(o, 'Number').trim(),
       counterparty, contract: ref(field(o, 'ДоговорКонтрагента')), operation: field(o, 'ВидОперации'),
       foreign, currency: foreign ? currencies.get(currency)!.name : '', tenge: 0, person: people.get(field(o, 'ФизЛицо')) ?? '',
       subject: clean(field(o, 'Содержание')) || clean(field(o, 'НазначениеАванса')),
       amount: round2(lines.length || type === 'АвансовыйОтчет' ? fromLines : num(field(o, 'СуммаДокумента'))),
       vatIncluded, lines, comment: field(o, 'Комментарий').trim(),
+      isReturn: type in RETURN_DOCUMENTS, basis: ref(field(o, 'ДокументОснование')),
     };
     data.documents.push(doc);
     if (foreign) foreignDocuments.set(doc.ref, doc);
@@ -523,7 +606,7 @@ export async function readDump(blob: Blob, onProgress: Progress = () => {}): Pro
     if (!month) return;
     const entry = (person: string, employee = '') => {
       const key = `${organization}|${month}|${person}`;
-      const pay = data.pay.get(key) ?? { organization, month, person, employee, gross: 0, ipn: 0, opv: 0, vosms: 0, deduction: false };
+      const pay = data.pay.get(key) ?? { organization, month, person, employee, gross: 0, ipn: 0, opv: 0, vosms: 0, deduction: false, ipnCalculated: false };
       if (!pay.employee && employee) pay.employee = employee;
       data.pay.set(key, pay);
       return pay;
@@ -541,11 +624,29 @@ export async function readDump(blob: Blob, onProgress: Progress = () => {}): Pro
     for (const row of people('ИсчисленныйИПН')) {
       const pay = entry(field(row, 'ФизЛицо'));
       pay.ipn += num(field(row, 'Налог'));
+      pay.ipnCalculated = true;
       if (num(field(row, 'ПримененныйВычет')) > 0) pay.deduction = true;
     }
     for (const row of people('ИсчисленныйОПВ')) entry(field(row, 'ФизЛицо')).opv += num(field(row, 'Взнос'));
     for (const row of people('ИсчисленныеВОСМС')) entry(field(row, 'ФизЛицо')).vosms += num(field(row, 'Взнос'));
   }
+}
+
+/** Deductions that are the basic one in Suzu: the basic deduction since 2026 and the standard 14 MRP before. */
+const BASIC_DEDUCTIONS = ['БазовыйНалоговыйВычет', 'Стандартный1МЗП'];
+
+/**
+ * Whether the person has the basic IIT deduction in the month (yyyy-mm) by the latest of their
+ * applications in force, or undefined when none is: then 1C gives no deduction only if the
+ * organizations take applications at all (see the planner).
+ */
+export function basicDeductionAt(data: Pick<DumpData, 'deductionApplications' | 'deductionKinds' | 'employees'>, organizations: ReadonlySet<string>, person: string, month: string): boolean | undefined {
+  const jobs = new Set(data.employees.filter(e => e.person === person).map(e => e.ref));
+  const latest = data.deductionApplications
+    .filter(a => organizations.has(a.organization) && (jobs.has(a.employee) || a.employee === person) && a.month <= month && (!a.end || a.end >= month))
+    .sort((a, b) => a.month.localeCompare(b.month) || a.date.localeCompare(b.date)).pop();
+  if (!latest) return undefined;
+  return latest.present && latest.granted.some(kind => BASIC_DEDUCTIONS.includes(data.deductionKinds.get(kind) ?? ''));
 }
 
 /** Stock of the organizations at the end of the month `month` (yyyy-mm), by item; zero balances are left out. */

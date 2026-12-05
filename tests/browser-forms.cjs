@@ -56,7 +56,21 @@ const assert=require('node:assert/strict');
    await page.getByRole('menuitem',{name:'Удалить',exact:true}).click();
    await page.getByRole('dialog').getByRole('button',{name:'Удалить',exact:true}).click();
    await page.getByText('Записи не найдены.',{exact:true}).waitFor();
-   assert.equal(clients.length,0);assert.equal(writes,4);assert.deepEqual(errors,[]);assert.deepEqual(unexpected,[]);assert.deepEqual(blocked,[]);
-   console.log('PASS clients: create, prefilled edit, failed save retains form, successful update, reload, delete');
+   assert.equal(clients.length,0);assert.equal(writes,4);
+   // A non-resident: no БИН/ИИН, a country code and a tax number there.
+   await page.getByRole('button',{name:'Добавить клиента',exact:true}).click();
+   await dialog.getByLabel('Название / ФИО',{exact:true}).fill('БелТрансМаш');
+   await dialog.getByRole('checkbox',{name:'Нерезидент Казахстана'}).check();
+   await dialog.getByLabel('Код страны',{exact:true}).fill('KZ');
+   await dialog.getByRole('button',{name:'Добавить',exact:true}).click();
+   await page.getByText('Код страны нерезидента — две латинские буквы, например RU',{exact:true}).waitFor();
+   await dialog.getByLabel('Код страны',{exact:true}).fill('by');
+   await dialog.getByLabel('Налоговый номер в стране регистрации',{exact:true}).fill('859641357000254110');
+   await dialog.getByRole('button',{name:'Добавить',exact:true}).click();
+   await dialog.waitFor({state:'hidden'});
+   await page.getByRole('cell',{name:'нерезидент · BY · 859641357000254110',exact:true}).waitFor();
+   assert.deepEqual([clients[0].bin_iin,clients[0].country,clients[0].foreign_tax_id],['','BY','859641357000254110']);
+   assert.equal(writes,5);assert.deepEqual(errors,[]);assert.deepEqual(unexpected,[]);assert.deepEqual(blocked,[]);
+   console.log('PASS clients: create, prefilled edit, failed save retains form, successful update, reload, delete, non-resident');
  }catch(error){console.error('Failed at',page.url());console.error(errors,unexpected);throw error;}finally{await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});

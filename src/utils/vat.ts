@@ -4,7 +4,7 @@
 // and the 10 000 MRP registration threshold. Not covered: import VAT, proportional offset for mixed
 // turnover, additional offset, VAT refund procedures, the ESF offset mark and the cash limit check.
 // The same rate set and VAT formula are enforced in PostgreSQL (see the vat migration).
-import { cents, money, roundedRatio } from './kazakhstanTaxCalculations';
+import { cents, money, roundedRatio, signedCents } from './kazakhstanTaxCalculations';
 import { isoDay, taxDeadline } from './dates';
 import { defaultTaxYear, draftYearWarning, taxYear } from '@/lib/taxYears';
 import { vatThreshold } from '@/lib/companyRequisites';
@@ -72,7 +72,11 @@ export function vatDeadlines({ year, quarter }: VatQuarter): [string, string][] 
   return [['Сдать декларацию 300.00', taxDeadline(year, month, 15)], ['Уплатить НДС', taxDeadline(year, month, 25)]];
 }
 
-export interface VatSourceRecord { date: string; amount: number; vatRate?: unknown; vatAmount?: unknown }
+/**
+ * A sale or an expense. An expense with `importVat` is VAT paid on import (at customs or for goods from the
+ * EAEU): the whole amount is VAT that goes to offset in 300.00.016, `customsValue` is its base; it has no rate.
+ */
+export interface VatSourceRecord { date: string; amount: number; vatRate?: unknown; vatAmount?: unknown; importVat?: unknown; customsValue?: unknown }
 export interface VatTotals {
   byRate: Record<VatRate, { gross: number; vat: number; count: number }>;
   vat: number;
@@ -80,24 +84,32 @@ export interface VatTotals {
   missing: number;
   /** Records whose date cannot be read: not included anywhere. */
   invalidDates: number;
+  /** VAT paid on import and its base (300.00.016), not part of byRate and vat. */
+  importVat: number;
+  importBase: number;
 }
 
 /** Sums gross amounts and VAT by rate for records dated within [from, to]. */
 export function summarizeVat(records: readonly VatSourceRecord[], from: string, to: string): VatTotals {
   const sums = Object.fromEntries(VAT_RATES.map(rate => [rate, { gross: 0n, vat: 0n, count: 0 }])) as Record<VatRate, { gross: bigint; vat: bigint; count: number }>;
-  let missing = 0, invalidDates = 0;
+  let missing = 0, invalidDates = 0, importVat = 0n, importBase = 0n;
   for (const record of records) {
     const day = isoDay(record.date);
     if (!day) { invalidDates++; continue; }
     if (day < from || day > to) continue;
+    if (record.importVat === true) {
+      importVat += signedCents(record.amount);
+      importBase += typeof record.customsValue === 'number' ? signedCents(record.customsValue) : 0n;
+      continue;
+    }
     if (!isVatRate(record.vatRate) || typeof record.vatAmount !== 'number') { missing++; continue; }
     const sum = sums[record.vatRate];
-    sum.gross += cents(record.amount);
-    sum.vat += cents(record.vatAmount);
+    sum.gross += signedCents(record.amount);
+    sum.vat += signedCents(record.vatAmount);
     sum.count++;
   }
   const byRate = Object.fromEntries(VAT_RATES.map(rate => [rate, { gross: money(sums[rate].gross), vat: money(sums[rate].vat), count: sums[rate].count }])) as VatTotals['byRate'];
-  return { byRate, vat: money(VAT_RATES.reduce((total, rate) => total + sums[rate].vat, 0n)), missing, invalidDates };
+  return { byRate, vat: money(VAT_RATES.reduce((total, rate) => total + sums[rate].vat, 0n)), missing, invalidDates, importVat: money(importVat), importBase: money(importBase) };
 }
 
 export interface VatReturnResult {
@@ -118,13 +130,13 @@ export const formatMoney = (value: number) => fmt.format(value) + ' ₸';
 /** Quarterly VAT: output VAT on sales less input VAT accepted for offset. */
 export function calculateVatReturn(input: { period: VatQuarter; sales: VatTotals; inputVat: number }): VatReturnResult {
   quarterBounds(input.period);
-  const output = cents(input.sales.vat);
+  const output = signedCents(input.sales.vat);
   const credit = cents(input.inputVat);
   const rows: [string, string][] = [];
   for (const rate of VAT_RATES) {
     const { gross, vat, count } = input.sales.byRate[rate];
     if (!count) continue;
-    const base = money(cents(gross) - cents(vat));
+    const base = money(signedCents(gross) - signedCents(vat));
     rows.push([rate === 'none' ? 'Оборот без НДС (освобождённый)' : `Облагаемый оборот ${VAT_RATE_SHORT[rate]}, без НДС`, formatMoney(base)]);
   }
   rows.push(['НДС начисленный', formatMoney(money(output))], ['НДС в зачёт', formatMoney(money(credit))]);
@@ -143,8 +155,10 @@ export function calculateVatReturn(input: { period: VatQuarter; sales: VatTotals
 /** Records with the VAT part removed from the amount when `exclude` is set (records without VAT data stay as they are). */
 export function netOfVat<T extends VatSourceRecord>(records: readonly T[], exclude: boolean): T[] {
   if (!exclude) return [...records];
-  return records.map(record => typeof record.vatAmount === 'number' && record.vatAmount > 0
-    ? { ...record, amount: money(cents(record.amount) - cents(record.vatAmount)) } : record);
+  // A return has negative VAT (see lib/returns): it is removed the same way. Import VAT is VAT as a whole.
+  return records.map(record => record.importVat === true ? { ...record, amount: 0 }
+    : typeof record.vatAmount === 'number' && record.vatAmount !== 0
+    ? { ...record, amount: money(signedCents(record.amount) - signedCents(record.vatAmount)) } : record);
 }
 
 /** Turnover of the calendar year without VAT up to and including a date, for the registration threshold. */
@@ -153,8 +167,8 @@ export function yearTurnover(records: readonly VatSourceRecord[], year: number, 
   for (const record of records) {
     const day = isoDay(record.date);
     if (!day || day < `${year}-01-01` || day > upTo) continue;
-    const vat = typeof record.vatAmount === 'number' ? cents(record.vatAmount) : 0n;
-    total += cents(record.amount) - vat;
+    const vat = typeof record.vatAmount === 'number' ? signedCents(record.vatAmount) : 0n;
+    total += signedCents(record.amount) - vat;
   }
   const threshold = vatThreshold(year);
   return { turnover: money(total), threshold, exceeded: total > cents(threshold) };

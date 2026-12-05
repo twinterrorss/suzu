@@ -45,6 +45,12 @@ test('ESF from a sale: buyer from clients or the contract, net of VAT, payment f
   assert.deepEqual([goods.customerKind,goods.customerName,goods.customerAddress,goods.paymentForm,goods.items[0].origin,goods.items[0].unit],['ip','ТОО «Покупатель»','Астана','NON_CASH','5','шт']);
   const individual=E.esfFromSale({sale:{...sale,contractId:undefined,vatRate:undefined,vatAmount:undefined},company:{...COMPANY,vat_payer:false},existing:[],clients:[{name:'Тоо «покупатель»',bin_iin:'',type:'private'}],contracts:[],today:TODAY});
   assert.deepEqual([individual.customerKind,individual.items[0].vatRate,individual.items[0].unitPrice,individual.contractNumber],['individual','none',1000,'']);
+  // A non-resident client without a БИН/ИИН is a buyer «нерезидент» with its country; with a БИН it is registered in Kazakhstan.
+  const foreign=E.esfFromSale({sale:{...sale,contractId:undefined},company:COMPANY,existing:[],clients:[{name:'Тоо «покупатель»',bin_iin:'',type:'other',country:'RU'}],contracts:[],today:TODAY});
+  assert.deepEqual([foreign.customerKind,foreign.customerCountry,foreign.customerBinIin],['nonresident','RU','']);
+  assert.deepEqual([E.esfErrors(foreign,COMPANY).customerCountry,E.esfErrors(foreign,COMPANY).customerBinIin],[undefined,undefined]);
+  const registered=E.esfFromSale({sale:{...sale,contractId:undefined},company:COMPANY,existing:[],clients:[{name:'Тоо «покупатель»',bin_iin:'123456789012',type:'too',country:'RU'}],contracts:[],today:TODAY});
+  assert.deepEqual([registered.customerKind,registered.customerCountry],['legal','KZ']);
 });
 
 test('ESF validation: company, numbers, buyer by category, paired fields, lines, VAT',()=>{

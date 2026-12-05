@@ -58,8 +58,10 @@ export type Database = {
           address: string | null
           bin_iin: string
           contact_person: string | null
+          country: string
           created_at: string | null
           email: string | null
+          foreign_tax_id: string
           id: string
           name: string
           notes: string | null
@@ -73,8 +75,10 @@ export type Database = {
           address?: string | null
           bin_iin: string
           contact_person?: string | null
+          country?: string
           created_at?: string | null
           email?: string | null
+          foreign_tax_id?: string
           id?: string
           name: string
           notes?: string | null
@@ -88,8 +92,10 @@ export type Database = {
           address?: string | null
           bin_iin?: string
           contact_person?: string | null
+          country?: string
           created_at?: string | null
           email?: string | null
+          foreign_tax_id?: string
           id?: string
           name?: string
           notes?: string | null

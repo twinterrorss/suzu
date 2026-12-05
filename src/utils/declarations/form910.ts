@@ -3,7 +3,7 @@
 // No. 695 of 12.11.2025, appendix 27). Line codes and fields follow the official blank.
 // Amounts on the form are whole tenge. This module is pure: the screen, print and a future
 // ISNA JSON export are all built from its result.
-import { cents, money, roundedRatio } from '../kazakhstanTaxCalculations';
+import { cents, money, roundedRatio, signedCents } from '../kazakhstanTaxCalculations';
 import { isoDay } from '../dates';
 import { MONTHS } from '../payroll';
 import { simplifiedDeadlines } from '../regimeTaxes';
@@ -94,8 +94,8 @@ export function monthlyIncome(sales: readonly SourceSale[], year: number): bigin
   for (const sale of sales) {
     const day = isoDay(sale.date);
     if (!day || !day.startsWith(`${year}-`)) continue;
-    const vat = typeof sale.vatAmount === 'number' ? cents(sale.vatAmount) : 0n;
-    months[Number(day.slice(5, 7)) - 1] += cents(sale.amount) - vat;
+    const vat = typeof sale.vatAmount === 'number' ? signedCents(sale.vatAmount) : 0n;
+    months[Number(day.slice(5, 7)) - 1] += signedCents(sale.amount) - vat;
   }
   return months;
 }

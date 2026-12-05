@@ -4,7 +4,7 @@
 // exempt turnover, purchases in Kazakhstan with and without VAT, the proportional or separate
 // offset method, payable VAT or excess. Not covered (zero lines): import, non-residents, adjustments,
 // the proportional method with separate accounting by turnover (line 024), art. 490 and appendices.
-import { cents } from '../kazakhstanTaxCalculations';
+import { cents, signedCents } from '../kazakhstanTaxCalculations';
 import { draftYearWarning } from '@/lib/taxYears';
 import { quarterBounds, summarizeVat, vatDeadlines, type VatSourceRecord, type VatTotals } from '../vat';
 import {
@@ -31,8 +31,8 @@ export const emptyData300 = (company: Company, previous?: Partial<Data300>): Dat
   vatCertSeries: previous?.vatCertSeries ?? '', vatCertNumber: previous?.vatCertNumber ?? '',
 });
 
-const base = (t: VatTotals, rate: '16' | '10' | '5' | '0' | 'none') => tenge(cents(t.byRate[rate].gross) - cents(t.byRate[rate].vat));
-const vat = (t: VatTotals, rate: '16' | '10' | '5') => tenge(cents(t.byRate[rate].vat));
+const base = (t: VatTotals, rate: '16' | '10' | '5' | '0' | 'none') => tenge(signedCents(t.byRate[rate].gross) - signedCents(t.byRate[rate].vat));
+const vat = (t: VatTotals, rate: '16' | '10' | '5') => tenge(signedCents(t.byRate[rate].vat));
 
 /** VAT on purchases of the quarter with VAT (16, 10, 5%), the default for 300.00.013 I B. */
 export function ledgerInputVat(expenses: readonly VatSourceRecord[], year: number, quarter: number): number {
@@ -80,8 +80,10 @@ export function build300(input: { declaration: Declaration300; company: Company;
   const inputVat = data.inputVat === null ? ledgerInputVat : reader.read(data.inputVat, '300.00.013 I B');
   if (data.inputVat !== null && inputVat !== ledgerInputVat) warnings.push('НДС в зачёт (300.00.013 I B) введён вручную и отличается от расходов за квартал.');
   const withoutVat = base(purchases, 'none') + base(purchases, '0');
-  const purchasedTotal = purchaseA + withoutVat;
-  const offsetTotal = inputVat; // 300.00.023 = 013 B + 014 B + 016 I B + 016 II B + 019 + 020 B + 022
+  // Import with VAT paid at customs or for goods from the EAEU (expenses marked importVat).
+  const importA = tenge(signedCents(purchases.importBase)), importB = tenge(signedCents(purchases.importVat));
+  const purchasedTotal = purchaseA + withoutVat + importA;
+  const offsetTotal = inputVat + importB; // 300.00.023 = 013 B + 014 B + 016 I B + 016 II B + 019 + 020 B + 022
   // 025 I = 023 × 007 (the percent as shown on the form); without turnover the whole 023 is allowed.
   const allowedProportional = total === 0n ? offsetTotal : tenge((offsetTotal * BigInt(Math.round((share ?? 0) * 100)) + 5000n) / 10000n);
   const allowed = data.method === 'proportional' ? allowedProportional : offsetTotal;
@@ -122,7 +124,7 @@ export function build300(input: { declaration: Declaration300; company: Company;
       r('300.00.013 II', 'по иным документам', 0n, 0n),
       r('300.00.014', 'Работы, услуги, приобретённые от нерезидента', 0n, 0n),
       r('300.00.015', 'Товары, работы, услуги, приобретённые без НДС и по которым зачёт не разрешён', withoutVat, 0n),
-      r('300.00.016', 'Импорт с уплатой НДС', 0n, 0n),
+      r('300.00.016', 'Импорт с уплатой НДС', importA, importB),
       r('300.00.017', 'Освобождённый импорт товаров', 0n, null),
       r('300.00.021', 'Всего приобретено', purchasedTotal, null),
       r('300.00.022', 'Корректировка суммы НДС, относимого в зачёт', null, 0n),

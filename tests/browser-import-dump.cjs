@@ -56,9 +56,9 @@ const { archive, SALE_CONTRACT, GOODS, ATTORNEY, ACT } = require('./dump-archive
     await page.getByLabel('Начало учёта в Suzu').fill('2017-03-01');
     await page.getByText('Долги на начало учёта: 2 к переносу, пропуск 1').waitFor();
     await page.getByText('Остатки товаров: 2 к переносу').waitFor();
-    await page.getByText('Контрагенты: 2 к переносу, ошибок 1').waitFor();
-    await page.getByText('Продажи: 2 к переносу, пропуск 1').waitFor();
-    await page.getByText('Поступления (расходы): 1 к переносу').waitFor();
+    await page.getByText('Контрагенты: 3 к переносу, ошибок 1').waitFor();
+    await page.getByText('Продажи: 3 к переносу, пропуск 1').waitFor();
+    await page.getByText('Поступления (расходы): 5 к переносу, пропуск 1').waitFor();
     await page.getByText('Банк и касса: 4 к переносу').waitFor();
     await page.getByText('Зарплата: 2 к переносу, пропуск 1').waitFor();
     await page.getByText('не попадают: это доходы и расходы прошлых периодов', { exact: false }).waitFor();
@@ -76,12 +76,12 @@ const { archive, SALE_CONTRACT, GOODS, ATTORNEY, ACT } = require('./dump-archive
     // Employees are left out this time.
     await page.getByRole('checkbox', { name: /Сотрудники/ }).click();
     const button = page.getByRole('button', { name: /^Перенести \d+$/ });
-    assert.equal(await button.textContent(), 'Перенести 18');
+    assert.equal(await button.textContent(), 'Перенести 24');
     await button.click();
-    await page.getByText('Перенесено договоров: 2, контрагентов: 2, позиций номенклатуры: 2, долгов покупателей: 1, продаж: 2, долгов поставщикам: 1, расходов: 1, операций по банку и кассе: 4, ведомостей: 2, доверенностей: 1', { exact: false }).waitFor();
+    await page.getByText('Перенесено договоров: 2, контрагентов: 3, позиций номенклатуры: 2, долгов покупателей: 1, продаж: 3, долгов поставщикам: 1, расходов: 5, операций по банку и кассе: 4, ведомостей: 2, доверенностей: 1', { exact: false }).waitFor();
 
     assert.deepEqual(saves, ['contracts', 'inventory', 'sales', 'expenses', 'transactions', 'payroll', 'powers_of_attorney']);
-    assert.deepEqual(inserted.map(c => [c.name, c.bin_iin, c.user_id]), [['ТОО "Мир"', '100440010814', identity.user.id], ['ИП Сидоров', '760720402639', identity.user.id]]);
+    assert.deepEqual(inserted.map(c => [c.name, c.bin_iin, c.country, c.user_id]), [['ТОО "Мир"', '100440010814', undefined, identity.user.id], ['ООО "Радуга"', '', 'RU', identity.user.id], ['ИП Сидоров', '760720402639', undefined, identity.user.id]]);
     assert.deepEqual(invoices, [], 'the only invoice is dated before the start');
     const contract = collections.contracts.find(c => c.source1c === SALE_CONTRACT);
     const debt = collections.sales.find(s => s.openingBalance);
@@ -89,7 +89,15 @@ const { archive, SALE_CONTRACT, GOODS, ATTORNEY, ACT } = require('./dump-archive
     // The act at two VAT rates is saved as two sales; the dollar purchase in tenge at the 1C rate.
     assert.deepEqual(collections.sales.filter(s => s.source1c?.startsWith(ACT)).map(s => [s.invoiceNumber, s.date, s.amount, s.vatRate, s.openingBalance]),
       [['РМШ-1 (часть 1/2)', '10.03.2017', 2320, '16', undefined], ['РМШ-1 (часть 2/2)', '10.03.2017', 500, 'none', undefined]]);
-    assert.deepEqual(collections.expenses.map(e => [e.title, e.amount, e.openingBalance]), [['Долг поставщику ИП Сидоров, Поступление РМШ-10 от 01.02.2017', 5000, true], ['ИП Сидоров, документ РМШ-11', 47000, undefined]]);
+    assert.deepEqual(collections.expenses.map(e => [e.title, e.amount, e.openingBalance, e.isReturn, e.importVat]), [
+      ['Долг поставщику ИП Сидоров, Поступление РМШ-10 от 01.02.2017', 5000, true, undefined, undefined],
+      ['ИП Сидоров, документ РМШ-11', 47000, undefined, undefined, undefined],
+      ['Возврат поставщику ИП Сидоров, документ РМШ-2', 1000, undefined, true, undefined],
+      ['Таможенная пошлина и сборы, ГТД 55501/280317/0000001', 700, undefined, undefined, undefined],
+      ['НДС на импорт, ГТД 55501/280317/0000001', 1260, undefined, undefined, true],
+      ['НДС на импорт, заявление о ввозе из ЕАЭС 777/290317/1', 600, undefined, undefined, true],
+    ]);
+    assert.equal(collections.sales.find(s => s.isReturn).amount, 116);
     assert.deepEqual(collections.transactions.map(t => [t.date, t.amount, t.type]), [['01.03.2017', 3000, 'income'], ['01.03.2017', 101160, 'income'], ['01.03.2017', 47000, 'expense'], ['31.03.2017', 500, 'income']]);
     assert.deepEqual(collections.payroll.map(p => [p.period, p.status, p.totalSalary]), [['Январь 2026', 'Ожидается', 300000], ['Март 2026', 'Ожидается', 90000]]);
     assert.equal(collections.powers_of_attorney[0].source1c, ATTORNEY);
@@ -113,11 +121,28 @@ const { archive, SALE_CONTRACT, GOODS, ATTORNEY, ACT } = require('./dump-archive
     await page.goto(APP_URL + '/sales');
     await page.getByText('Долг на начало').first().waitFor();
     await page.getByText('Долги покупателей на начало учёта').waitFor();
-    assert.match(await page.getByLabel('Общая сумма продаж').textContent(), /^2\s820 ₸$/);
+    // The return from the buyer counts with a minus.
+    assert.match(await page.getByLabel('Общая сумма продаж').textContent(), /^2\s704 ₸$/);
+    await page.getByText('Возврат', { exact: true }).first().waitFor();
+    await page.getByText('В т.ч. возвраты от покупателей').waitFor();
     await page.goto(APP_URL + '/reports');
     await page.getByRole('heading', { name: 'Отчёты' }).waitFor();
     await page.getByText('10.03.2017').first().waitFor();
-    assert.match(await page.locator('main').innerText(), /Продажи\n2\s820 ₸\nРасходы\n47\s000 ₸/, 'the opening debts are not sales or expenses of the period');
+    assert.match(await page.locator('main').innerText(), /Продажи\n2\s704 ₸\nРасходы\n48\s560 ₸/, 'the opening debts are not sales or expenses of the period');
+
+    // A return entered by hand: the «Возврат от покупателя» box marks the sale, the summary goes down.
+    await page.goto(APP_URL + '/sales');
+    await page.getByRole('button', { name: 'Добавить продажу', exact: true }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByLabel('Номер счета *', { exact: true }).fill('ВОЗ-1');
+    await dialog.getByLabel('Клиент', { exact: false }).fill('ТОО "Мир"');
+    await dialog.getByLabel('Сумма (₸) *', { exact: true }).fill('204');
+    await dialog.getByLabel('Дата *', { exact: true }).fill('30.03.2017');
+    await dialog.getByRole('checkbox', { name: /Возврат от покупателя/ }).check();
+    await dialog.getByRole('button', { name: 'Добавить', exact: true }).click();
+    await dialog.waitFor({ state: 'hidden' });
+    assert.equal(collections.sales.find(s => s.invoiceNumber === 'ВОЗ-1').isReturn, true);
+    assert.match(await page.getByLabel('Общая сумма продаж').textContent(), /^2\s500 ₸$/);
 
     assert.deepEqual(unexpected, []);
     assert.deepEqual(blocked, []);

@@ -5,7 +5,7 @@
 // payroll taxes (see kazakhstanTaxCalculations.ts), the entrepreneur's own social payments,
 // VAT, CIT advance payments, loss carry-forward, preferential rates and regional maslikhat decisions
 // other than the simplified-declaration rate the user enters.
-import { cents, money, roundedRatio } from './kazakhstanTaxCalculations';
+import { cents, money, roundedRatio, signedCents } from './kazakhstanTaxCalculations';
 import { isoDay, taxDeadline } from './dates';
 import type { EntityType, TaxRegime } from '@/lib/companyRequisites';
 import { defaultTaxYear, draftYearWarning, taxYear } from '@/lib/taxYears';
@@ -64,7 +64,7 @@ export function sumByDate(records: readonly { date: string; amount: number }[], 
     const day = isoDay(record.date);
     if (!day) { invalid++; continue; }
     if (day < from || day > to) continue;
-    total += cents(record.amount);
+    total += signedCents(record.amount);
     count++;
   }
   return { total: money(total), count, invalid };

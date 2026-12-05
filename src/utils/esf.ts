@@ -169,9 +169,13 @@ export function newEsf(input: { company: EsfCompany; existing: readonly Esf[]; t
 }
 
 export interface EsfSale { id: string; invoiceNumber: string; client: string; date: string; amount: number; paymentMethod: string; vatRate?: VatRate; vatAmount?: number; contractId?: string }
-export interface EsfClient { name: string; bin_iin?: string | null; type?: string | null; address?: string | null }
+export interface EsfClient { name: string; bin_iin?: string | null; type?: string | null; address?: string | null; country?: string | null }
+
+/** A client with a country other than KZ and no БИН/ИИН is a non-resident without registration in Kazakhstan. */
+export const isUnregisteredNonresident = (client: EsfClient) => Boolean(client.country) && client.country !== 'KZ' && !client.bin_iin;
 
 const customerKindOf = (client: EsfClient | undefined, contract: Contract | undefined): CustomerKind => {
+  if (client && isUnregisteredNonresident(client)) return 'nonresident';
   if (client?.type === 'private') return 'individual';
   if (client?.type === 'ip') return 'ip';
   if (client) return 'legal';
@@ -200,6 +204,7 @@ export function esfFromSale(input: { sale: EsfSale; company: EsfCompany; existin
     customerName: client?.name.trim() || contract?.counterparty || name,
     customerBinIin: (client?.bin_iin ?? contract?.counterpartyBinIin ?? '').replace(/\s/g, ''),
     customerAddress: client?.address?.trim() || contract?.counterpartyAddress || '',
+    ...(client && isUnregisteredNonresident(client) ? { customerCountry: client.country! } : {}),
     contractNumber: contract?.number ?? '',
     contractDate: contract?.date ?? '',
     paymentForm: sale.paymentMethod === 'Наличные' ? 'CASH' : 'NON_CASH',

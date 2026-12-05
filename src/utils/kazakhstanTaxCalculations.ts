@@ -31,6 +31,10 @@ export function cents(value: number): bigint {
   }
   return BigInt(value.toFixed(2).replace('.', ''));
 }
+/** Tiyn of an amount that may be negative: records of sales and expenses where a return counts with a minus (lib/returns). */
+export function signedCents(value: number): bigint {
+  return value < 0 ? -cents(-value) : cents(value);
+}
 export const money = (value: bigint) => Number(value) / 100;
 const min = (a: bigint, b: bigint) => a < b ? a : b;
 const max = (a: bigint, b: bigint) => a > b ? a : b;

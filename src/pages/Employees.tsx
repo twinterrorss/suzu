@@ -18,6 +18,8 @@ export interface Employee {
   salary: number;
   hireDate: string;
   avatarText: string;
+  /** The employee applied for the basic IIT deduction (30 MRP); absent means yes. */
+  basicDeduction?: boolean;
 }
 
 const initialEmployees: Employee[] = [

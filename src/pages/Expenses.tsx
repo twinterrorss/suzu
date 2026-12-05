@@ -15,6 +15,7 @@ import AddExpenseDialog from '@/components/expenses/AddExpenseDialog';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { useDemoSaveBlocker } from "@/contexts/demo";
 import { VAT_RATE_SHORT, withVat, type VatFields, type VatRate } from '@/utils/vat';
+import { RETURN_BADGE } from '@/lib/returns';
 
 export interface Expense extends VatFields {
   id: string;
@@ -29,6 +30,11 @@ export interface Expense extends VatFields {
   openingBalance?: true;
   /** Reference of the 1C document the record was transferred from. */
   source1c?: string;
+  /** Goods returned to the supplier: reduces expenses and input VAT (see lib/returns). */
+  isReturn?: true;
+  /** VAT paid on import (customs or EAEU): the whole amount is VAT for offset, customsValue its base (see utils/vat). */
+  importVat?: true;
+  customsValue?: number;
 }
 
 const parseRuDate = parseBusinessDate;
@@ -51,14 +57,16 @@ const Expenses = () => {
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
 
   const handleAddExpense = async ({vatRate, ...expenseData}: Omit<Expense, 'id' | 'date' | 'vatRate' | 'vatAmount'> & {vatRate: VatRate}) => {
-    const newExpense: Expense = withVat({
+    const record: Expense = {
       id: editingExpense?.id ?? crypto.randomUUID(),
       // The dialog does not show these: an edit must keep them (re-import and taxes depend on them).
       ...(editingExpense?.source1c ? { source1c: editingExpense.source1c } : {}),
       ...(editingExpense?.openingBalance ? { openingBalance: true as const } : {}),
       ...expenseData,
       date: editingExpense?.date ?? new Date().toLocaleDateString('ru-RU'),
-    }, vatRate);
+    };
+    // Import VAT has no rate: the whole amount is VAT for offset.
+    const newExpense: Expense = record.importVat ? record : withVat(record, vatRate);
     
     if (!(await setExpenses(rows => editingExpense ? rows.map(row => row.id === editingExpense.id ? newExpense : row) : [newExpense, ...rows]))) return false;
     if (!editingExpense) track('expense_created', { status: paidOrPending(newExpense.status), vat: vatRate, with_contract: yesNo(newExpense.contractId), total: countOf(expenses.length + 1) });
@@ -100,7 +108,7 @@ const Expenses = () => {
     {
       header: 'Название',
       accessorKey: 'title' as keyof Expense,
-      cell: (expense: Expense) => <span>{expense.title}{expense.openingBalance && <span className="ml-2 whitespace-nowrap rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-700">Долг на начало</span>}</span>,
+      cell: (expense: Expense) => <span>{expense.title}{expense.openingBalance && <span className="ml-2 whitespace-nowrap rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-700">Долг на начало</span>}{expense.isReturn && <span className={RETURN_BADGE}>Возврат</span>}</span>,
     },
     {
       header: 'Категория',
@@ -113,13 +121,13 @@ const Expenses = () => {
     {
       header: 'Сумма',
       accessorKey: 'amount' as keyof Expense,
-      cell: (expense: Expense) => <span>{expense.amount} ₸</span>,
+      cell: (expense: Expense) => <span>{expense.isReturn ? '−' : ''}{expense.amount} ₸</span>,
       className: 'text-right'
     },
     {
       header: 'В т.ч. НДС',
       accessorKey: 'vatAmount' as keyof Expense,
-      cell: (expense: Expense) => <span className="text-xs">{expense.vatRate ? (expense.vatRate === 'none' ? 'Без НДС' : `${expense.vatAmount} ₸ (${VAT_RATE_SHORT[expense.vatRate]})`) : 'не указан'}</span>,
+      cell: (expense: Expense) => <span className="text-xs">{expense.importVat ? 'НДС на импорт' : expense.vatRate ? (expense.vatRate === 'none' ? 'Без НДС' : `${expense.vatAmount} ₸ (${VAT_RATE_SHORT[expense.vatRate]})`) : 'не указан'}</span>,
       className: 'text-right'
     },
     {

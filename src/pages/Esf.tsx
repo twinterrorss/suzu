@@ -46,7 +46,7 @@ const EsfPage = () => {
   useEffect(() => {
     let active = true;
     if (isDemo || !user) { setClients([]); return; }
-    void supabase.from('clients').select('name, bin_iin, type, address').eq('user_id', user.id)
+    void supabase.from('clients').select('name, bin_iin, type, address, country').eq('user_id', user.id)
       .then(({ data }) => { if (active) setClients(data ?? []); });
     return () => { active = false; };
   }, [isDemo, user]);

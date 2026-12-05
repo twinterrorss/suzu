@@ -12,6 +12,7 @@ import ClientDialog from "@/components/clients/ClientDialog";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { toast } from "sonner";
 import { useDemoSaveBlocker } from "@/contexts/demo";
+import { clientIdLabel } from '@/lib/clients';
 
 const Clients = () => {
   const { user } = useAuth();
@@ -69,7 +70,7 @@ const Clients = () => {
           </DialogHeader>
           <div className="py-4">
             Вы уверены, что хотите удалить клиента{' '}
-            <span className="font-bold">{clientToDelete?.name}</span> ({clientToDelete?.bin_iin})?
+            <span className="font-bold">{clientToDelete?.name}</span> ({clientToDelete && clientIdLabel(clientToDelete)})?
           </div>
           <div className="flex justify-end gap-2">
             <Button variant="outline" onClick={() => setIsDeleteDialogOpen(false)}>Отмена</Button>

@@ -84,7 +84,8 @@ const VatCard = () => {
     );
   }
 
-  const inputVatDefault = data.expenses ? asInput(data.expenses.vat) : '';
+  // Input VAT on purchases and VAT paid on import, both taken to offset.
+  const inputVatDefault = data.expenses ? asInput(Math.round((data.expenses.vat + data.expenses.importVat) * 100) / 100) : '';
   const inputVatText = inputVatInput ?? inputVatDefault;
   let result: ReturnType<typeof calculateVatReturn> | null = null;
   let calcError = data.error;
@@ -121,7 +122,7 @@ const VatCard = () => {
             <Label htmlFor="vat-input">НДС в зачёт, ₸</Label>
             <Input id="vat-input" inputMode="decimal" value={inputVatText} onChange={e => setInputVatInput(e.target.value)} />
             <p className="text-xs text-muted-foreground">
-              {ledger.loading ? 'Загружаем данные учёта…' : `По расходам с НДС за квартал: ${data.expenses ? Object.values(data.expenses.byRate).reduce((n, r) => n + (r.vat ? r.count : 0), 0) : 0}`}
+              {ledger.loading ? 'Загружаем данные учёта…' : `По расходам с НДС за квартал: ${data.expenses ? Object.values(data.expenses.byRate).reduce((n, r) => n + (r.vat ? r.count : 0), 0) : 0}${data.expenses?.importVat ? `, НДС на импорт ${data.expenses.importVat.toLocaleString('ru-RU')} ₸` : ''}`}
               {inputVatInput !== null && <> · <button type="button" className="underline" onClick={() => setInputVatInput(null)}>вернуть</button></>}
             </p>
           </div>
