@@ -81,7 +81,9 @@ const { archive, SALE_CONTRACT, GOODS, ATTORNEY, ACT } = require('./dump-archive
     await page.getByText('Перенесено договоров: 2, контрагентов: 3, позиций номенклатуры: 2, долгов покупателей: 1, продаж: 3, долгов поставщикам: 1, расходов: 5, операций по банку и кассе: 4, ведомостей: 2, доверенностей: 1', { exact: false }).waitFor();
 
     assert.deepEqual(saves, ['contracts', 'inventory', 'sales', 'expenses', 'transactions', 'payroll', 'powers_of_attorney']);
-    assert.deepEqual(inserted.map(c => [c.name, c.bin_iin, c.country, c.user_id]), [['ТОО "Мир"', '100440010814', undefined, identity.user.id], ['ООО "Радуга"', '', 'RU', identity.user.id], ['ИП Сидоров', '760720402639', undefined, identity.user.id]]);
+    assert.deepEqual(inserted.map(c => [c.name, c.bin_iin, c.country, c.user_id]), [['ТОО "Мир"', '100440010814', 'KZ', identity.user.id], ['ООО "Радуга"', '', 'RU', identity.user.id], ['ИП Сидоров', '760720402639', 'KZ', identity.user.id]]);
+    // PostgREST inserts a batch by the union of keys, filling missing ones with NULL: every row needs the same columns.
+    assert.equal(new Set(inserted.map(c => Object.keys(c).sort().join(','))).size, 1, 'client rows of one batch have the same keys');
     assert.deepEqual(invoices, [], 'the only invoice is dated before the start');
     const contract = collections.contracts.find(c => c.source1c === SALE_CONTRACT);
     const debt = collections.sales.find(s => s.openingBalance);

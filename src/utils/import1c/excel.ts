@@ -120,7 +120,7 @@ export interface PlannedRow<T> { row: number; action: RowAction; message?: strin
 
 export interface ClientRecord {
   type: string; other_type: string; name: string; bin_iin: string; phone: string | null; email: string | null; address: string | null; contact_person: string | null; notes: string | null;
-  /** Non-residents only: ISO 3166 alpha-2 country and tax number there; bin_iin is then ''. */
+  /** ISO 3166 alpha-2 country (KZ for residents) and, for a non-resident, the tax number there; bin_iin is then ''. */
   country?: string; foreign_tax_id?: string;
 }
 

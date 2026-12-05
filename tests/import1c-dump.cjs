@@ -109,7 +109,7 @@ test('1C dump plan: records for the organization with its branches', async () =>
   assert.deepEqual([plan.clients[2].message, plan.clients[2].record], ['Нерезидент: Российская Федерация, налоговый номер 7701234567',
     { type: 'other', other_type: 'ООО', name: 'ООО "Радуга"', bin_iin: '', country: 'RU', foreign_tax_id: '7701234567', phone: null, email: null, address: null, contact_person: null, notes: null }]);
   assert.equal(P.planDump(data, { ...NOTHING, clientBins: new Set(['RU|ооо "радуга"']) }, OPTIONS).clients[2].message, 'Такой нерезидент уже есть в Suzu');
-  assert.deepEqual(plan.clients[1].record, { type: 'too', other_type: '', name: 'ТОО "Мир"', bin_iin: '100440010814', phone: '+7 701 111 2233', email: 'mir@example.kz', address: 'Алматы, Абая 1', contact_person: null, notes: null });
+  assert.deepEqual(plan.clients[1].record, { type: 'too', other_type: '', name: 'ТОО "Мир"', bin_iin: '100440010814', country: 'KZ', foreign_tax_id: '', phone: '+7 701 111 2233', email: 'mir@example.kz', address: 'Алматы, Абая 1', contact_person: null, notes: null });
   assert.equal(plan.clients[3].record.type, 'ip');
   assert.equal(plan.clients[3].record.notes, 'поставщик муки');
 

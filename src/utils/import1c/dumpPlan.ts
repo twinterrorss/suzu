@@ -184,7 +184,8 @@ export function planDump(data: DumpData, existing: DumpExisting, options: DumpOp
     const kind = c.entrepreneur ? 'ИП' : c.legalForm === 'ФизЛицо' ? 'физ' : 'юр';
     const type = c.entrepreneur ? { type: 'ip' as const, other_type: '' } : clientType(name, kind);
     clients.push({ row, name, action: 'add', message: nonresident ? `Нерезидент: ${country!.name}${c.foreignTaxId ? ', налоговый номер ' + c.foreignTaxId : ''}` : undefined, record: {
-      ...type, name, bin_iin: nonresident ? '' : c.binIin, ...(nonresident ? { country: country!.code, foreign_tax_id: c.foreignTaxId } : {}),
+      // Every row has the same columns: PostgREST inserts a batch by the union of keys, and a missing one becomes NULL.
+      ...type, name, bin_iin: nonresident ? '' : c.binIin, country: nonresident ? country!.code : 'KZ', foreign_tax_id: nonresident ? c.foreignTaxId : '',
       phone: contact?.phones.join(', ') || null, email, address: contact?.addresses[0] ?? null, contact_person: null,
       notes: c.comment || null,
     } });
