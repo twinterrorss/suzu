@@ -110,6 +110,7 @@ export type Database = {
           due_date: string | null
           id: string
           number: string
+          source1c: string | null
           status: string
           updated_at: string | null
           user_id: string
@@ -124,6 +125,7 @@ export type Database = {
           due_date?: string | null
           id?: string
           number: string
+          source1c?: string | null
           status?: string
           updated_at?: string | null
           user_id: string
@@ -138,6 +140,7 @@ export type Database = {
           due_date?: string | null
           id?: string
           number?: string
+          source1c?: string | null
           status?: string
           updated_at?: string | null
           user_id?: string

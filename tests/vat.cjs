@@ -147,5 +147,11 @@ test('server: VAT formula parity, sales VAT only for payers, verbatim records su
     await setPayer(db,false);
     await db.query("UPDATE public.invoices SET status='Оплачен' WHERE vat_rate='16'"); // status changes stay possible
     assert.equal((await db.query("SELECT count(*)::int AS n FROM public.invoices")).rows[0].n,3);
+    // An invoice transferred from 1C keeps its reference, once per user.
+    const fromOneC=ref=>db.query("INSERT INTO public.invoices(user_id,number,client,date,amount,source1c) VALUES ($1,'РМШ-1','Клиент','2026-11-27',100,$2)",[A,ref]);
+    await fromOneC('e8c63ba4-f6cc-11df-9a6f-001111589bce');
+    await assert.rejects(fromOneC('e8c63ba4-f6cc-11df-9a6f-001111589bce'),e=>e.code==='23505');
+    await assert.rejects(fromOneC(''),e=>e.code==='23514');
+    await fromOneC(null);
   } finally { await db.close(); }
 });

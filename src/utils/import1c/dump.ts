@@ -49,6 +49,10 @@ export interface DumpDocument {
   counterparty: string; contract: string; operation: string;
   /** In a currency other than tenge: amounts are not in tenge. */
   foreign: boolean;
+  /** Currency of a foreign document (e.g. USD), '' for tenge. */
+  currency: string;
+  /** Total of a foreign document in tenge at the 1C rate, from its register entries (0 when there are none). */
+  tenge: number;
   /** Accountable person of an advance report. */
   person: string;
   /** What it is about: content of additional costs, purpose of an advance. */
@@ -97,7 +101,7 @@ export interface DumpPay {
   deduction: boolean;
 }
 export interface DumpAttorney { ref: string; organization: string; date: string; number: string; expiry: string | null; person: string; from: string; counterparty: string; goods: string[] }
-export interface DumpInvoice { ref: string; organization: string; date: string; number: string; counterparty: string; amount: number; foreign: boolean; lines: DumpDocumentLine[] }
+export interface DumpInvoice { ref: string; organization: string; date: string; number: string; counterparty: string; amount: number; foreign: boolean; vatIncluded: boolean; lines: DumpDocumentLine[] }
 
 export interface DumpData {
   configuration: string; version: string; created: string;
@@ -146,6 +150,17 @@ const round2 = (n: number) => Math.round(n * 100) / 100;
 
 /** Stock accounts: raw materials 1310, finished goods 1320, goods 1330, other stock 1350 (not the 1360 reserve or work in progress 1340). */
 const STOCK_ACCOUNTS = /^13[1235]/;
+
+/**
+ * The part of an entry that makes the tenge total of a foreign document: the buyer's debit (Дт 121x) for
+ * a sale, the supplier's credit (Кт 331x) for a purchase, the accountable person's credit (Кт 125x) for
+ * an advance report, except payments to suppliers and advances out of it.
+ */
+function tengeTurnover(doc: Pick<DumpDocument, 'kind' | 'type'>, dr: string, cr: string, amount: number): number {
+  if (doc.kind === 'sale') return dr.startsWith('121') ? amount : 0;
+  if (doc.type === 'АвансовыйОтчет') return cr.startsWith('125') && !/^(12|16|33)/.test(dr) ? amount : 0;
+  return cr.startsWith('331') ? amount : 0;
+}
 
 /** Settlement accounts: buyers 1210, suppliers 3310, advances received 3510, advances paid 1610. */
 const debtSide = (code: string): DebtSide | null =>
@@ -240,9 +255,11 @@ export async function readDump(blob: Blob, onProgress: Progress = () => {}): Pro
   const itemParents = new Map<string, string>();
   const positions = new Map<string, string>();
   const people = data.people;
-  const currencies = new Map<string, string>();
+  const currencies = new Map<string, { code: string; name: string }>();
   /** Not tenge: a currency other than 398. An empty reference means the document is in tenge. */
-  const isForeign = (currency: string) => Boolean(ref(currency)) && currencies.has(currency) && currencies.get(currency) !== '398';
+  const isForeign = (currency: string) => Boolean(ref(currency)) && currencies.has(currency) && currencies.get(currency)!.code !== '398';
+  /** Foreign documents by reference, to take their tenge total from the register. */
+  const foreignDocuments = new Map<string, DumpDocument>();
   const employeePerson = new Map<string, string>();
   const salaryPeriods = new Map<string, { period: string; amount: number }>();
 
@@ -278,7 +295,7 @@ export async function readDump(blob: Blob, onProgress: Progress = () => {}): Pro
     if (PAYROLL_DOCUMENTS.includes(type)) { if (posted) readPayroll(type, o); return; }
     switch (type) {
       case 'ПланСчетов.Типовой': accounts.set(field(o, 'Ref'), field(o, 'Code')); break;
-      case 'Справочник.Валюты': currencies.set(field(o, 'Ref'), field(o, 'Code').trim()); break;
+      case 'Справочник.Валюты': currencies.set(field(o, 'Ref'), { code: field(o, 'Code').trim(), name: clean(field(o, 'Description')) }); break;
       case 'Справочник.Организации':
         if (deleted) break;
         data.organizations.push({
@@ -375,13 +392,15 @@ export async function readDump(blob: Blob, onProgress: Progress = () => {}): Pro
         data.invoices.push({
           ref: field(o, 'Ref'), organization: field(o, 'Организация'), date, number: field(o, 'Number').trim(), counterparty: ref(field(o, 'Контрагент')),
           amount: round2(lines.length ? lines.reduce((t, l) => t + l.amount + (vatIncluded ? 0 : l.vat), 0) : num(field(o, 'СуммаДокумента'))),
-          foreign: isForeign(field(o, 'ВалютаДокумента')), lines,
+          foreign: isForeign(field(o, 'ВалютаДокумента')), vatIncluded, lines,
         });
         break;
       }
       case 'РегистрБухгалтерии.Типовой':
         for (const record of all(o, 'Record')) {
           if (field(record, 'Active') === 'false') continue;
+          const foreignDocument = foreignDocuments.get(child(record, 'Recorder')?.text ?? '');
+          if (foreignDocument) foreignDocument.tenge = round2(foreignDocument.tenge + tengeTurnover(foreignDocument, accounts.get(field(record, 'AccountDr')) ?? '', accounts.get(field(record, 'AccountCr')) ?? '', num(field(record, 'Сумма'))));
           const day = dumpDate(field(record, 'Period'));
           if (day && (!data.lastEntry || day > data.lastEntry)) data.lastEntry = day;
           const organization = field(record, 'Организация');
@@ -465,15 +484,19 @@ export async function readDump(blob: Blob, onProgress: Progress = () => {}): Pro
       counterparty = all(o, 'Прочее').concat(all(o, 'Товары')).map(row => ref(field(row, 'Поставщик'))).find(Boolean) ?? '';
     }
     const fromLines = lines.reduce((sum, l) => sum + l.amount + (vatIncluded ? 0 : l.vat), 0);
-    data.documents.push({
+    const currency = field(o, 'ВалютаДокумента');
+    const foreign = isForeign(currency);
+    const doc: DumpDocument = {
       ref: field(o, 'Ref'), kind: SALE_DOCUMENTS.includes(type) ? 'sale' : 'purchase', type,
       organization: field(o, 'Организация'), date, number: field(o, 'Number').trim(),
       counterparty, contract: ref(field(o, 'ДоговорКонтрагента')), operation: field(o, 'ВидОперации'),
-      foreign: isForeign(field(o, 'ВалютаДокумента')), person: people.get(field(o, 'ФизЛицо')) ?? '',
+      foreign, currency: foreign ? currencies.get(currency)!.name : '', tenge: 0, person: people.get(field(o, 'ФизЛицо')) ?? '',
       subject: clean(field(o, 'Содержание')) || clean(field(o, 'НазначениеАванса')),
       amount: round2(lines.length || type === 'АвансовыйОтчет' ? fromLines : num(field(o, 'СуммаДокумента'))),
       vatIncluded, lines, comment: field(o, 'Комментарий').trim(),
-    });
+    };
+    data.documents.push(doc);
+    if (foreign) foreignDocuments.set(doc.ref, doc);
   }
 
   function readPayment(type: string, o: XNode) {

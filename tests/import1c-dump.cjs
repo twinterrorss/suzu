@@ -13,7 +13,7 @@ const { calculateKazakhstanTaxes } = require('../src/utils/kazakhstanTaxCalculat
 
 const {
   archive, LLP, BRANCH, IP, BUYER, SUPPLIER, FOREIGN, GOODS, FLOUR, SERVICE, SALE_CONTRACT, PURCHASE_CONTRACT, WITHOUT, OTHER, SALE1, SALE2, PURCHASE, EMP, EMP2, EMP3,
-  PAY_IN, CASH_OUT, CARD, PAY_USD, ATTORNEY, INVOICE, ADVANCE, EXTRA_COSTS,
+  PAY_IN, CASH_OUT, CARD, PAY_USD, ATTORNEY, INVOICE, ADVANCE, EXTRA_COSTS, ACT, FX_PURCHASE,
 } = require('./dump-archive.cjs');
 
 const NOTHING = { clientBins: new Set(), inventory: [], employees: [], contracts: [], sales: [], expenses: [] };
@@ -53,7 +53,10 @@ test('1C dump: catalogs, documents and register balances are read from the archi
   assert.equal(data.items.get(FLOUR).name, 'Мука пшеничная');
   assert.deepEqual(data.employees.map(e => e.name), ['Абаев Булат Омарович', 'Абаев Булат Омарович', 'Иванова Анна Петровна']);
   assert.equal(data.salaries.get(EMP), 85000, 'the largest accrual of the latest date');
-  assert.equal(data.documents.length, 8, 'unposted documents are left out');
+  assert.equal(data.documents.length, 9, 'unposted documents are left out');
+  const fx = data.documents.find(d => d.ref === FX_PURCHASE);
+  assert.deepEqual([fx.foreign, fx.currency, fx.amount, fx.tenge], [true, 'USD', 100, 47000], 'a currency document gets its tenge total from the register');
+  assert.equal(data.documents.find(d => d.ref === SALE1).tenge, 0);
   // The distribution table of additional costs is not a list of purchases; supplier payments from an advance are not expenses.
   assert.deepEqual(data.documents.find(d => d.ref === EXTRA_COSTS).lines.map(l => [l.text, l.amount]), [['Доставка муки', 800]]);
   assert.deepEqual([data.documents.find(d => d.ref === ADVANCE).amount, data.documents.find(d => d.ref === ADVANCE).person], [1500, 'Абаев Булат Омарович']);
@@ -68,7 +71,7 @@ test('1C dump: catalogs, documents and register balances are read from the archi
   // Settlements by counterparty, contract and document, by day.
   const debts = [...data.debts.values()].filter(d => group.has(d.organization));
   assert.deepEqual(debts.map(d => [d.side, d.document, D.debtAt(d, '2017-03-01'), D.debtAt(d)]).sort(), [
-    ['advanceReceived', '', 700, 700], ['payable', '', 0, -47000], ['payable', PURCHASE, 5000, 3000], ['receivable', SALE1, 0, 0], ['receivable', SALE2, 1120, 1120],
+    ['advanceReceived', '', 700, 700], ['payable', '', 0, -47000], ['payable', FX_PURCHASE, 0, 47000], ['payable', PURCHASE, 5000, 3000], ['receivable', SALE1, 0, 0], ['receivable', SALE2, 1120, 1120],
   ].sort());
   assert.deepEqual([...data.otherDocuments].sort(), [['ВозвратТоваровОтПокупателя', 1], ['ЗакрытиеМесяца', 2], ['ПринятиеКУчетуОС', 3], ['СчетФактураВыданный', 4]]);
   const sale2 = data.documents.find(d => d.ref === SALE2);
@@ -121,12 +124,16 @@ test('1C dump plan: records for the organization with its branches', async () =>
 
   assert.deepEqual(plan.sales.map(r => [r.action, r.message]), [
     ['add', undefined],
-    ['add', 'Ставка НДС не перенесена: в документе несколько ставок или ставка, которой нет в Suzu (например, 12%)'],
+    ['add', 'Ставка НДС не перенесена: в документе ставка, которой нет в Suzu (например, 12%)'],
     ['skip', 'Передача между головной организацией и филиалом'],
-    ['add', undefined],
+    ['add', 'ставка 16%'],
+    ['add', 'ставка без НДС'],
   ]);
-  assert.equal(plan.sales[3].name, 'Акт об оказании услуг РМШ-1 от 10.03.2017, ТОО "Мир"');
-  assert.deepEqual([plan.sales[3].record.amount, plan.sales[3].record.vatAmount, plan.sales[3].record.status], [2320, 320, 'оплачено']);
+  // A document at two rates becomes two sales, one per rate, with the total split by the lines.
+  assert.equal(plan.sales[3].name, 'Акт об оказании услуг РМШ-1 от 10.03.2017, ТОО "Мир" (часть 1/2)');
+  assert.deepEqual(plan.sales.slice(3).map(r => [r.record.invoiceNumber, r.record.amount, r.record.vatRate, r.record.vatAmount, r.record.status, r.record.source1c]), [
+    ['РМШ-1 (часть 1/2)', 2320, '16', 320, 'оплачено', `${ACT}|16`], ['РМШ-1 (часть 2/2)', 500, 'none', 0, 'оплачено', `${ACT}|none`],
+  ]);
   assert.deepEqual(plan.sales[0].record, { id: plan.sales[0].record.id, date: '14.01.2017', amount: 1160, status: 'оплачено', vatRate: '16', vatAmount: 160, contractId: sale.id, source1c: SALE1, invoiceNumber: 'РМШ-1', client: 'ТОО "Мир"', paymentMethod: 'Банк' });
   assert.equal(plan.sales[1].record.status, 'ожидание');
   assert.equal(plan.sales[1].record.vatRate, undefined);
@@ -134,7 +141,11 @@ test('1C dump plan: records for the organization with its branches', async () =>
     ['ИП Сидоров, документ РМШ-10', 'Товары и материалы', 5000, 'ожидание', 'none', purchase.id],
     ['ИП Сидоров: Доставка муки, документ РМШ-1', 'Услуги', 800, 'ожидание', 'none', purchase.id],
     ['Авансовый отчёт РМШ-1, Абаев Булат Омарович, ИП Сидоров: Хозяйственные нужды', 'Подотчётные расходы', 1500, 'оплачено', 'none', undefined],
+    ['ИП Сидоров, документ РМШ-11', 'Товары и материалы', 47000, 'ожидание', 'none', undefined],
   ]);
+  assert.equal(plan.expenses[3].message, 'в валюте: 100 USD, в тенге по курсу 1С 47\u00a0000 ₸');
+  // Several rates of which one is not used in Suzu (12%): the document is kept whole, without a rate.
+  assert.equal(P.vatParts(data, { lines: [{ vatRate: [...data.vatRates].find(([, v]) => v.rate === 12)[0], amount: 100, vat: 0 }, { vatRate: '', amount: 50, vat: 0 }], vatIncluded: true }, 150), null);
 });
 
 test('1C dump plan: bank and cash operations come out at the 1C balances', async () => {
@@ -180,8 +191,13 @@ test('1C dump plan: payroll of supported years, powers of attorney, invoices and
   assert.deepEqual(again.payroll.map(r => r.action), ['skip', 'skip', 'add']);
 
   assert.deepEqual(plan.attorneys.map(r => r.record), [{ id: plan.attorneys[0].record.id, number: 'РМШ-1', recipient: 'Абаев Булат Омарович', goods: 'Мука пшеничная — 10 (от ИП Сидоров)', date: '04.03.2017', expiryDate: '14.03.2017', recipientType: 'individual', source1c: ATTORNEY }]);
-  assert.deepEqual(plan.invoices.map(r => r.record), [{ number: 'РМШ-1', client: 'ТОО "Мир"', date: '2017-01-10', due_date: null, amount: 1160, status: 'Оплачен' }]);
-  assert.equal(P.planDump(data, { ...NOTHING, invoices: [{ number: 'РМШ-1', client: 'ТОО "Мир"' }] }, OPTIONS).invoices[0].action, 'skip');
+  assert.deepEqual(plan.invoices.map(r => r.record), [{ number: 'РМШ-1', client: 'ТОО "Мир"', date: '2017-01-10', due_date: null, amount: 1160, status: 'Оплачен', vat_rate: '16', vat_amount: 160, source1c: INVOICE }]);
+  // Known by the 1C reference; an invoice saved before the reference was kept, by number and customer.
+  assert.equal(P.planDump(data, { ...NOTHING, invoices: [{ number: 'другой', client: 'ТОО "Мир"', source1c: INVOICE }] }, OPTIONS).invoices[0].message, 'Уже перенесён');
+  assert.equal(P.planDump(data, { ...NOTHING, invoices: [{ number: 'РМШ-1', client: 'ТОО "Мир"', source1c: null }] }, OPTIONS).invoices[0].message, 'Такой счёт уже есть в Suzu');
+  assert.equal(P.planDump(data, { ...NOTHING, invoices: [{ number: 'РМШ-1', client: 'ТОО "Мир"', source1c: '00000000-0000-0000-0000-000000000999' }] }, OPTIONS).invoices[0].action, 'add', 'another 1C invoice with the same number');
+  const nonPayer = P.planDump(data, NOTHING, { ...OPTIONS, company: { vat_payer: false } }).invoices[0].record;
+  assert.deepEqual([nonPayer.vat_rate, nonPayer.vat_amount], [undefined, undefined], '16% is not put on an invoice of a non-payer');
 
   assert.deepEqual(plan.notTransferred.map(n => [n.label, n.count]), [['Счета-фактуры и ЭСФ', 4], ['Основные средства и НМА', 3], ['Служебные документы 1С', 2], ['Возвраты', 1]]);
 });
@@ -209,8 +225,8 @@ test('1C dump plan: balances on the start day, documents from it', async () => {
   } });
 
   // Documents dated from the start day only; money opens with the balance of February 28.
-  assert.deepEqual(plan.sales.map(r => r.name), ['Реализация РМШ-4 от 02.03.2017, ТОО "Мир"', 'Акт об оказании услуг РМШ-1 от 10.03.2017, ТОО "Мир"']);
-  assert.deepEqual(plan.expenses, []);
+  assert.deepEqual(plan.sales.map(r => r.name), ['Реализация РМШ-4 от 02.03.2017, ТОО "Мир"', 'Акт об оказании услуг РМШ-1 от 10.03.2017, ТОО "Мир" (часть 1/2)', 'Акт об оказании услуг РМШ-1 от 10.03.2017, ТОО "Мир" (часть 2/2)']);
+  assert.deepEqual(plan.expenses.map(r => r.name), ['Поступление РМШ-11 от 20.03.2017, ИП Сидоров']);
   assert.deepEqual(plan.transactions.map(r => [r.name, r.record?.amount]), [
     ['Остаток на 01.03.2017: касса', 3000], ['Остаток на 01.03.2017: банк', 101160],
     ['Платёжное поручение РМШ-1 от 01.03.2017, ООО "Радуга"', 47000], ['Закрытие месяца от 31.03.2017', 500],
@@ -233,7 +249,7 @@ test('1C dump plan: balances on the start day, documents from it', async () => {
   // A contract that ended before the start and has no debt is not needed.
   const late = P.planDump(data, NOTHING, { ...OPTIONS, start: '2018-01-01' });
   assert.equal(late.contracts.find(r => r.name.startsWith('№ 7')).action, 'add', 'the branch still owes under it');
-  assert.equal(late.debts.filter(r => r.action === 'add').length, 2);
+  assert.equal(late.debts.filter(r => r.action === 'add').length, 3);
 });
 
 test('1C dump plan: mid-year start carries the taxable income of the year into payroll', async () => {

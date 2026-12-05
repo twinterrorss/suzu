@@ -76,7 +76,7 @@ const DumpImport = () => {
     queryKey: ['import-invoices', user?.id],
     enabled: Boolean(user) && !isDemo && Boolean(data),
     queryFn: async () => {
-      const { data: rows, error } = await supabase.from('invoices').select('number, client').eq('user_id', user!.id);
+      const { data: rows, error } = await supabase.from('invoices').select('number, client, source1c').eq('user_id', user!.id);
       if (error) throw error;
       return rows ?? [];
     },

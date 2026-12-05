@@ -9,7 +9,7 @@
 import { vatFromGross, type VatRate } from '../vat';
 import { newContract, type Contract, type ContractRequisites } from '../contracts';
 import { clientType, nameKey, type ClientRecord, type EmployeeRecord, type InventoryRecord, type PlannedRow } from './excel';
-import { debtAt, moneyAt, stockAt, type DebtKey, type DumpData, type DumpDocument, type DumpPayment } from './dump';
+import { debtAt, moneyAt, stockAt, type DebtKey, type DumpData, type DumpDocument, type DumpDocumentLine, type DumpPayment } from './dump';
 import { calculateKazakhstanTaxes } from '../kazakhstanTaxCalculations';
 import { MONTHS, payrollPeriod, recalculatePayrolls, type EmployeeSalaryEntry, type PayrollRecord } from '../payroll';
 import { isSupportedTaxYear, SUPPORTED_YEARS_LABEL } from '@/lib/taxYears';
@@ -42,7 +42,10 @@ export interface AttorneyRecord extends Source1c {
   id: string; number: string; recipient: string; goods: string; date: string; expiryDate: string; recipientType: 'individual' | 'organization';
 }
 /** A row of the SQL table invoices (user_id is added when saving). */
-export interface InvoiceRow { number: string; client: string; date: string; due_date: null; amount: number; status: 'Не оплачен' | 'Оплачен' }
+export interface InvoiceRow {
+  number: string; client: string; date: string; due_date: null; amount: number; status: 'Не оплачен' | 'Оплачен';
+  vat_rate?: VatRate; vat_amount?: number; source1c: string;
+}
 export type DumpInventory = InventoryRecord & Source1c;
 export type DumpEmployee = EmployeeRecord & Source1c;
 export type DumpContract = Contract & Source1c;
@@ -57,8 +60,8 @@ export interface DumpExisting {
   transactions?: readonly Source1c[];
   payroll?: readonly DumpPayroll[];
   attorneys?: readonly Source1c[];
-  /** Invoices already in Suzu: number and customer. */
-  invoices?: readonly { number: string; client: string }[];
+  /** Invoices already in Suzu: number, customer and the 1C reference of transferred ones. */
+  invoices?: readonly { number: string; client: string; source1c?: string | null }[];
 }
 
 export interface DumpOptions {
@@ -117,16 +120,37 @@ export const documentNumber = (number: string) => {
 };
 
 /** One VAT rate of Suzu for the whole document, or null when the lines differ or the rate is not used in Suzu (e.g. 12% before 2022). */
-export function documentVat(data: Pick<DumpData, 'vatRates'>, doc: DumpDocument): VatRate | null {
-  const rates = new Set(doc.lines.map(line => {
-    const rate = data.vatRates.get(line.vatRate);
-    if (!rate) return line.vatRate ? 'unknown' : 'none';
-    if (rate.exempt) return 'none';
-    return String(rate.rate);
-  }));
-  if (rates.size !== 1) return null;
-  const rate = [...rates][0];
-  return rate === 'none' || rate === '0' || rate === '5' || rate === '10' || rate === '16' ? rate : null;
+export function documentVat(data: Pick<DumpData, 'vatRates'>, doc: Pick<DumpDocument, 'lines'>): VatRate | null {
+  const rates = new Set(doc.lines.map(line => lineRate(data, line)));
+  return rates.size === 1 ? [...rates][0] : null;
+}
+
+/** The Suzu rate of a document line, or null for a rate Suzu does not use (12% before 2022) or an unknown one. */
+function lineRate(data: Pick<DumpData, 'vatRates'>, line: DumpDocumentLine): VatRate | null {
+  const rate = data.vatRates.get(line.vatRate);
+  if (!rate) return line.vatRate ? null : 'none';
+  if (rate.exempt) return 'none';
+  const percent = String(rate.rate);
+  return percent === '0' || percent === '5' || percent === '10' || percent === '16' ? percent : null;
+}
+
+/**
+ * Parts of a document with lines at several Suzu rates: one part per rate, in the order of the lines,
+ * with the total split by the line amounts (the last part takes the rounding). Null when there is one
+ * rate or a line has a rate Suzu does not use.
+ */
+export function vatParts(data: Pick<DumpData, 'vatRates'>, doc: Pick<DumpDocument, 'lines' | 'vatIncluded'>, total: number): { rate: VatRate; amount: number }[] | null {
+  const gross = new Map<VatRate, number>();
+  for (const line of doc.lines) {
+    const rate = lineRate(data, line);
+    if (!rate) return null;
+    gross.set(rate, (gross.get(rate) ?? 0) + line.amount + (doc.vatIncluded ? 0 : line.vat));
+  }
+  const sum = [...gross.values()].reduce((a, b) => a + b, 0);
+  if (gross.size < 2 || !(sum > 0)) return null;
+  const parts = [...gross].map(([rate, amount]) => ({ rate, amount: round2(total * amount / sum) }));
+  parts[parts.length - 1].amount = round2(total - parts.slice(0, -1).reduce((a, p) => a + p.amount, 0));
+  return parts.every(p => p.amount > 0) ? parts : null;
 }
 
 export function planDump(data: DumpData, existing: DumpExisting, options: DumpOptions): DumpPlan {
@@ -267,7 +291,9 @@ export function planDump(data: DumpData, existing: DumpExisting, options: DumpOp
     // Without settlement entries (e.g. paid on the spot) the document is treated as paid.
     return byContract === undefined || Math.abs(byContract) < 0.01;
   };
-  const known = { sale: new Set(existing.sales.map(s => s.source1c).filter(Boolean)), purchase: new Set(existing.expenses.map(s => s.source1c).filter(Boolean)) };
+  // A document split by VAT rates is saved as «ref|rate»: the part before «|» is the document.
+  const baseRef = (r: Source1c) => r.source1c?.split('|')[0];
+  const known = { sale: new Set(existing.sales.map(baseRef).filter(Boolean)), purchase: new Set(existing.expenses.map(baseRef).filter(Boolean)) };
   const sales: PlannedRow<SaleRecord>[] = [];
   const expenses: PlannedRow<ExpenseRecord>[] = [];
   let saleRow = 0, expenseRow = 0;
@@ -281,33 +307,43 @@ export function planDump(data: DumpData, existing: DumpExisting, options: DumpOp
     if (known[doc.kind].has(doc.ref)) { push({ row: rowNumber, name, action: 'skip', message: 'Уже перенесён' }); continue; }
     if (isTransfer(doc)) { push({ row: rowNumber, name, action: 'skip', message: 'Передача между головной организацией и филиалом' }); continue; }
     if (previousStart && doc.date < previousStart) { push({ row: rowNumber, name, action: 'error', message: `Раньше начала учёта прошлого переноса (${dots(previousStart)}): долг по документу уже перенесён остатком` }); continue; }
-    if (doc.foreign) { push({ row: rowNumber, name, action: 'error', message: 'Документ в валюте: в Suzu продажи и расходы ведутся в тенге' }); continue; }
+    // A foreign document counts in tenge at the 1C rate, from its entries; without entries there is no tenge amount.
+    if (doc.foreign && !(doc.tenge > 0)) { push({ row: rowNumber, name, action: 'error', message: `Документ в валюте (${doc.currency}), а проводок в тенге по нему нет: в Suzu продажи и расходы ведутся в тенге` }); continue; }
     if (!(doc.amount > 0)) { push({ row: rowNumber, name, action: advance ? 'skip' : 'error', message: advance ? 'В отчёте нет расходов: только оплата поставщикам или возврат аванса' : 'Нулевая или отрицательная сумма документа' }); continue; }
     if (!counterparty) { push({ row: rowNumber, name, action: 'error', message: 'Контрагент документа не найден в 1С' }); continue; }
+    const total = doc.foreign ? doc.tenge : doc.amount;
+    const currencyNote = doc.foreign ? `в валюте: ${fmt(doc.amount)} ${doc.currency}, в тенге по курсу 1С ${fmt(total)} ₸` : '';
     const rate = documentVat(data, doc);
-    // A VAT rate other than «без НДС» on a sale needs a VAT payer (checked in PostgreSQL too).
-    const vat = rate && (rate === 'none' || !isSale || options.company.vat_payer) ? { vatRate: rate, vatAmount: vatFromGross(doc.amount, rate) } : {};
-    const note = rate ? undefined : 'Ставка НДС не перенесена: в документе несколько ставок или ставка, которой нет в Suzu (например, 12%)';
+    // Lines at several Suzu rates: one record per rate, since a sale or an expense has one rate in Suzu.
+    const parts = rate ? [{ rate, amount: total }] : vatParts(data, doc, total) ?? [{ rate: null, amount: total }];
     const status = settled(doc) ? 'оплачено' as const : 'ожидание' as const;
     const contractId = doc.contract ? contractIds.get(doc.contract) : undefined;
-    const common = { id: newId(), date: dots(doc.date), amount: doc.amount, status, ...vat, ...(contractId ? { contractId } : {}), source1c: doc.ref };
-    if (isSale) {
-      push({ row: rowNumber, name, action: 'add', message: note, record: { ...common, invoiceNumber: documentNumber(doc.number), client: counterparty, paymentMethod: 'Банк' } });
-    } else {
-      const goods = doc.lines.some(l => data.items.get(l.item) && !data.items.get(l.item)!.service);
-      const title = doc.type === 'ПоступлениеДопРасходов' ? `${counterparty}: ${doc.subject || 'дополнительные расходы'}, документ ${documentNumber(doc.number)}`
-        : advance ? `Авансовый отчёт ${documentNumber(doc.number)}, ${[doc.person, counterpartyName(doc.counterparty)].filter(Boolean).join(', ')}${doc.subject ? ': ' + doc.subject : ''}`
-        : `${counterparty}, документ ${documentNumber(doc.number)}`;
-      const category = goods ? 'Товары и материалы' : advance ? 'Подотчётные расходы' : 'Услуги';
-      push({ row: rowNumber, name, action: 'add', message: note, record: { ...common, title, category } });
-    }
+    const goods = doc.lines.some(l => data.items.get(l.item) && !data.items.get(l.item)!.service);
+    parts.forEach((part, index) => {
+      const of = parts.length > 1 ? ` (часть ${index + 1}/${parts.length})` : '';
+      // A VAT rate other than «без НДС» on a sale needs a VAT payer (checked in PostgreSQL too).
+      const vat = part.rate && (part.rate === 'none' || !isSale || options.company.vat_payer) ? { vatRate: part.rate, vatAmount: vatFromGross(part.amount, part.rate) } : {};
+      const note = [currencyNote,
+        part.rate ? (parts.length > 1 ? `ставка ${part.rate === 'none' ? 'без НДС' : part.rate + '%'}` : '') : 'Ставка НДС не перенесена: в документе ставка, которой нет в Suzu (например, 12%)',
+      ].filter(Boolean).join('; ') || undefined;
+      const common = { id: newId(), date: dots(doc.date), amount: part.amount, status, ...vat, ...(contractId ? { contractId } : {}), source1c: parts.length > 1 ? `${doc.ref}|${part.rate}` : doc.ref };
+      if (isSale) {
+        push({ row: rowNumber, name: name + of, action: 'add', message: note, record: { ...common, invoiceNumber: documentNumber(doc.number) + of, client: counterparty, paymentMethod: 'Банк' } });
+      } else {
+        const title = doc.type === 'ПоступлениеДопРасходов' ? `${counterparty}: ${doc.subject || 'дополнительные расходы'}, документ ${documentNumber(doc.number)}`
+          : advance ? `Авансовый отчёт ${documentNumber(doc.number)}, ${[doc.person, counterpartyName(doc.counterparty)].filter(Boolean).join(', ')}${doc.subject ? ': ' + doc.subject : ''}`
+          : `${counterparty}, документ ${documentNumber(doc.number)}`;
+        const category = goods ? 'Товары и материалы' : advance ? 'Подотчётные расходы' : 'Услуги';
+        push({ row: rowNumber, name: name + of, action: 'add', message: note, record: { ...common, title: title + of, category } });
+      }
+    });
   }
 
   const transactions = planMoney(data, existing, orgs, options, previousStart, newId);
   const debts = planDebts(data, existing, orgs, options, previousStart, counterpartyName, contractIds, newId);
   const payroll = planPayroll(data, existing, orgs, employees, start, newId);
   const attorneys = planAttorneys(data, existing, orgs, start, counterpartyName, newId);
-  const invoices = planInvoices(data, existing, orgs, start, counterpartyName);
+  const invoices = planInvoices(data, existing, orgs, start, counterpartyName, Boolean(options.company.vat_payer));
   const lastDay = [...data.moneyMoves.values()].filter(m => orgs.has(m.organization)).reduce((d, x) => x.day > d ? x.day : d, '');
   const money = lastDay ? { day: lastDay, bank: moneyAt(data, orgs, 'bank'), cash: moneyAt(data, orgs, 'cash') } : null;
   return {
@@ -567,8 +603,10 @@ function planAttorneys(data: DumpData, existing: DumpExisting, orgs: ReadonlySet
   });
 }
 
-function planInvoices(data: DumpData, existing: DumpExisting, orgs: ReadonlySet<string>, start: string, counterpartyName: (ref: string) => string): PlannedRow<InvoiceRow>[] {
-  const known = new Set((existing.invoices ?? []).map(i => `${i.number}|${i.client}`));
+function planInvoices(data: DumpData, existing: DumpExisting, orgs: ReadonlySet<string>, start: string, counterpartyName: (ref: string) => string, vatPayer: boolean): PlannedRow<InvoiceRow>[] {
+  const transferred = new Set((existing.invoices ?? []).map(i => i.source1c).filter(Boolean));
+  // Invoices saved before the 1C reference was kept are recognised by number and customer.
+  const known = new Set((existing.invoices ?? []).filter(i => !i.source1c).map(i => `${i.number}|${i.client}`));
   const paid = new Set(data.payments.flatMap(p => p.invoices));
   let row = 0;
   return data.invoices.filter(i => orgs.has(i.organization) && i.date >= start).sort((a, b) => a.date.localeCompare(b.date)).map(i => {
@@ -576,12 +614,16 @@ function planInvoices(data: DumpData, existing: DumpExisting, orgs: ReadonlySet<
     const client = counterpartyName(i.counterparty);
     const number = documentNumber(i.number);
     const name = `Счёт ${number} от ${dots(i.date)}${client ? ', ' + client : ''}`;
+    if (transferred.has(i.ref)) return { row, name, action: 'skip', message: 'Уже перенесён' };
     if (known.has(`${number}|${client}`)) return { row, name, action: 'skip', message: 'Такой счёт уже есть в Suzu' };
     if (!client) return { row, name, action: 'error', message: 'Покупатель не найден в 1С' };
     if (i.foreign) return { row, name, action: 'error', message: 'Счёт в валюте: в Suzu счета выставляются в тенге' };
     if (!(i.amount > 0)) return { row, name, action: 'error', message: 'Нулевая сумма счёта' };
     const status = paid.has(i.ref) ? 'Оплачен' as const : 'Не оплачен' as const;
-    return { row, name, action: 'add', message: `${fmt(i.amount)} ₸, ${status.toLowerCase()}`, record: { number, client, date: i.date, due_date: null, amount: i.amount, status } };
+    // As on sales: one rate for the whole invoice, and a rate other than «без НДС» only for a VAT payer (checked in PostgreSQL too).
+    const rate = documentVat(data, i);
+    const vat = rate && (rate === 'none' || vatPayer) ? { vat_rate: rate, vat_amount: vatFromGross(i.amount, rate) } : {};
+    return { row, name, action: 'add', message: `${fmt(i.amount)} ₸, ${status.toLowerCase()}${rate ? '' : '; ставка НДС не перенесена'}`, record: { number, client, date: i.date, due_date: null, amount: i.amount, status, ...vat, source1c: i.ref } };
   });
 }
 

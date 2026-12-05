@@ -23,7 +23,7 @@ const SALE_CONTRACT = g(501), PURCHASE_CONTRACT = g(502), WITHOUT = g(503), OTHE
 const SALE1 = g(601), SALE2 = g(602), PURCHASE = g(603), TRANSFER = g(604);
 const PERSON = g(701), PERSON2 = g(702), EMP = g(711), EMP2 = g(712), EMP3 = g(713), POSITION = g(721);
 const PAY_IN = g(611), CASH_OUT = g(612), CARD = g(613), PAY_USD = g(614), CLOSING = g(615), OPENING = g(616);
-const ATTORNEY = g(631), INVOICE = g(632), ADVANCE = g(641), EXTRA_COSTS = g(642), ACT = g(643);
+const ATTORNEY = g(631), INVOICE = g(632), ADVANCE = g(641), EXTRA_COSTS = g(642), ACT = g(643), FX_PURCHASE = g(644);
 
 const record = (period, dr, cr, sum, extra = {}) => ({
   Recorder: extra.recorder ? { type: 'cc:DocumentRef.' + extra.recorder[0], value: extra.recorder[1] } : { type: 'cc:DocumentRef.ОперацияБух', value: g(999) }, Period: period + 'T12:00:00', Active: 'true',
@@ -103,10 +103,14 @@ function archive({ configuration = 'БухгалтерияДляКазахста
     'Документ.ПоступлениеТоваровУслуг': dataFile('DocumentObject.ПоступлениеТоваровУслуг', [
       { Ref: PURCHASE, DeletionMark: 'false', Date: '2017-02-01T09:00:00', Number: 'РМШ00000010', Posted: 'true', ВидОперации: 'ПокупкаКомисия', ДоговорКонтрагента: PURCHASE_CONTRACT, Комментарий: '', Контрагент: SUPPLIER, Организация: LLP, СуммаВключаетНДС: 'true', СуммаДокумента: '5000',
         Товары: [{ Номенклатура: FLOUR, Количество: '50', Сумма: '5000', СтавкаНДС: NOVAT, СуммаНДС: '0' }] },
+      // In dollars: the tenge amount comes from the supplier's credit in the register.
+      { Ref: FX_PURCHASE, DeletionMark: 'false', Date: '2017-03-20T09:00:00', Number: 'РМШ00000011', Posted: 'true', ВидОперации: 'ПокупкаКомисия', ДоговорКонтрагента: EMPTY, Комментарий: '', Контрагент: SUPPLIER, Организация: LLP, СуммаВключаетНДС: 'true', СуммаДокумента: '100', ВалютаДокумента: USD,
+        Товары: [{ Номенклатура: FLOUR, Количество: '10', Сумма: '100', СтавкаНДС: NOVAT, СуммаНДС: '0' }] },
     ]),
     'Документ.АктОбОказанииПроизводственныхУслуг': dataFile('DocumentObject.АктОбОказанииПроизводственныхУслуг', [
-      { Ref: ACT, DeletionMark: 'false', Date: '2017-03-10T12:00:00', Number: 'РМШ00000001', Posted: 'true', ДоговорКонтрагента: EMPTY, Контрагент: BUYER, Организация: LLP, СуммаВключаетНДС: 'true', СуммаДокумента: '2320', ВалютаДокумента: KZT,
-        Услуги: [{ Номенклатура: SERVICE, Содержание: 'Ремонт печи', Количество: '1', Сумма: '2320', СтавкаНДС: VAT16, СуммаНДС: '320' }] },
+      // Two VAT rates in one document: Suzu keeps one rate per sale, so it is split.
+      { Ref: ACT, DeletionMark: 'false', Date: '2017-03-10T12:00:00', Number: 'РМШ00000001', Posted: 'true', ДоговорКонтрагента: EMPTY, Контрагент: BUYER, Организация: LLP, СуммаВключаетНДС: 'true', СуммаДокумента: '2820', ВалютаДокумента: KZT,
+        Услуги: [{ Номенклатура: SERVICE, Содержание: 'Ремонт печи', Количество: '1', Сумма: '2320', СтавкаНДС: VAT16, СуммаНДС: '320' }, { Номенклатура: SERVICE, Содержание: 'Выезд мастера', Количество: '1', Сумма: '500', СтавкаНДС: NOVAT, СуммаНДС: '0' }] },
     ]),
     'Документ.ПоступлениеДопРасходов': dataFile('DocumentObject.ПоступлениеДопРасходов', [
       // The goods table distributes the cost over the goods bought: it is not a list of purchases.
@@ -173,6 +177,7 @@ function archive({ configuration = 'БухгалтерияДляКазахста
       record('2017-02-20', { account: ACC[1210], dims: [['CatalogRef.Контрагенты', BUYER], ['CatalogRef.ДоговорыКонтрагентов', SALE_CONTRACT], ['DocumentRef.РеализацияТоваровУслуг', SALE2]] }, { account: ACC[6010] }, '1120', { org: BRANCH }),
       // An advance from the buyer, and part of the purchase debt offset after March 1.
       record('2017-02-25', { account: ACC[6010] }, { account: ACC[3510], dims: [['CatalogRef.Контрагенты', BUYER], ['CatalogRef.ДоговорыКонтрагентов', SALE_CONTRACT]] }, '700'),
+      record('2017-03-20', { account: ACC[6010] }, { account: ACC[3310], dims: [['CatalogRef.Контрагенты', SUPPLIER], ['DocumentRef.ПоступлениеТоваровУслуг', FX_PURCHASE]] }, '47000', { recorder: ['ПоступлениеТоваровУслуг', FX_PURCHASE] }),
       record('2017-03-15', { account: ACC[3310], dims: [['CatalogRef.Контрагенты', SUPPLIER], ['CatalogRef.ДоговорыКонтрагентов', PURCHASE_CONTRACT], ['DocumentRef.ПоступлениеТоваровУслуг', PURCHASE]] }, { account: ACC[6010] }, '2000'),
       record('2018-03-31', { account: ACC[1330], dims: [['CatalogRef.Номенклатура', GOODS]] }, { account: ACC[6010] }, '380', { qtyDr: '10' }),
     ]),
@@ -197,5 +202,5 @@ function archive({ configuration = 'БухгалтерияДляКазахста
 
 module.exports = {
   archive, LLP, BRANCH, IP, BUYER, SUPPLIER, FOREIGN, GOODS, FLOUR, SERVICE, SALE_CONTRACT, PURCHASE_CONTRACT, WITHOUT, OTHER, SALE1, SALE2, PURCHASE,
-  EMP, EMP2, EMP3, PERSON, PAY_IN, CASH_OUT, CARD, PAY_USD, CLOSING, ATTORNEY, INVOICE, ADVANCE, EXTRA_COSTS, ACT,
+  EMP, EMP2, EMP3, PERSON, PAY_IN, CASH_OUT, CARD, PAY_USD, CLOSING, ATTORNEY, INVOICE, ADVANCE, EXTRA_COSTS, ACT, FX_PURCHASE,
 };
