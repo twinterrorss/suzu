@@ -13,7 +13,8 @@ ${section.rows.map(row => `<tr><td style="white-space:nowrap">${e(row.code)}</td
 <h2>Раздел. Общая информация о налогоплательщике</h2><table><tbody>${rows(result.header)}</tbody></table>
 ${sections}
 <h2>Раздел. Ответственность налогоплательщика</h2><table><tbody>${rows([
-    ['ФИО руководителя', data.director], ['Дата подачи декларации', isoToDots(data.submitDate)], ['Код органа государственных доходов', data.ogdLocation],
+    ['ФИО руководителя', data.director], ['Дата подачи декларации', isoToDots(data.submitDate)], ['Код органа государственных доходов по месту нахождения', data.ogdLocation],
+    ...(data.ogdResidence ? [['Код органа государственных доходов по месту жительства', data.ogdResidence] as [string, string]] : []),
   ])}</tbody></table>
 ${result.errors.length ? `<h2>Перед подачей исправьте</h2><ul>${result.errors.map(x => `<li>${e(x)}</li>`).join('')}</ul>` : ''}`;
 }

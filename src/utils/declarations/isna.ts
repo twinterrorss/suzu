@@ -3,11 +3,13 @@
 // a common title block and `fnoContent` with sections whose keys are line numbers (`_001`) and
 // columns (months I–III or I–VI with `total`, turnover A / VAT B). Amounts are whole tenge;
 // empty and zero cells are null, as in those files.
-// Not confirmed by a sample and therefore not exported: kinds other than «очередная», form 100.00.
-// Confirmed only for entrepreneurs: `taxpayerType` of a legal entity, the rows of appendix 910.01.
+// All five kinds of declaration were sampled on 910.00 (the codes are shared by the forms); a legal
+// entity (taxpayerType 'UL') on 200.00 and 300.00; appendix 910.01 with its ИТОГО row.
+// Not exported: form 100.00 (1C exports only the old XML edition), appendices 200.02–200.06 and
+// 300.04/06/07 (non-residents, structural divisions and so on are not kept in the app).
 import { isoDay } from '../dates';
 import { trackExport } from '@/lib/analytics';
-import { isoToDots, type Company, type Declaration, type FormResult } from './common';
+import { isoToDots, type Company, type Declaration, type DeclarationKind, type FormResult } from './common';
 import type { Data200 } from './form200';
 import type { Data300 } from './form300';
 import type { Declaration910, Result910 } from './form910';
@@ -17,20 +19,24 @@ export const ISNA_FORMS = ['910.00', '300.00', '200.00'] as const;
 type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 type Obj = { [key: string]: Json };
 
+/** `declarationTypes` codes of ISNA by kind of declaration (as exported by 1C). */
+export const ISNA_KIND: Record<DeclarationKind, string> = {
+  initial: 'PRIORITY', regular: 'NEXT_PRIORITY', additional: 'ADDITIONAL', notice: 'BY_NOTIFICATION', liquidation: 'LIQUIDATION',
+};
+
 /** Reasons the file cannot be made; empty when it can. */
 export function isnaBlockers(input: { form: string; kind: string; errors: readonly string[]; inputErrors: number }): string[] {
   const reasons: string[] = [];
   if (!(ISNA_FORMS as readonly string[]).includes(input.form)) reasons.push(`Выгрузка для ИСНА формы ${input.form} пока недоступна: нет образца файла этой редакции.`);
-  if (input.kind !== 'regular') reasons.push('Файл для ИСНА пока формируется только для очередной декларации.');
+  if (!(input.kind in ISNA_KIND)) reasons.push('Неизвестный вид декларации.');
   if (input.errors.length || input.inputErrors) reasons.push('Сначала исправьте ошибки в декларации.');
   return reasons;
 }
 
 /** Notes shown next to the download: what was assembled without a sample. */
-export function isnaNotes(form: string, company: Company): string[] {
+export function isnaNotes(form: string, kind: string): string[] {
   const notes: string[] = [];
-  if (company.entity_type !== 'ip') notes.push('Образец файла для юридического лица не проверялся: если ИСНА не примет файл, сообщите нам текст ошибки.');
-  if (form === '910.00') notes.push('Таблица приложения 910.01 (места деятельности) собрана без образца: проверьте её после загрузки в ИСНА.');
+  if (form === '200.00' && kind !== 'regular') notes.push('Вид декларации 200.00, кроме очередной, собран по образцу формы 910.00 (коды видов общие): если ИСНА не примет файл, сообщите нам текст ошибки.');
   return notes;
 }
 
@@ -38,7 +44,17 @@ const n = (value: number | null | undefined): number | null => value === null ||
 const today = () => new Date().toISOString().slice(0, 10);
 const taxpayerType = (company: Company) => company.entity_type === 'ip' ? 'IP' : 'UL';
 
-function title(company: Company, period: { type: 'QUARTER' | 'HALF_YEAR'; value: number; year: number }, categories: string[], withNameEn = true): Obj {
+/** Title fields that come from the declaration rather than the company. */
+interface TitleInput {
+  kind: DeclarationKind;
+  data: { noticeNumber: string; noticeDate: string; ogdLocation: string; ogdResidence?: string };
+}
+
+const ogd = (code: string | undefined) => code && /^\d{4}$/.test(code) ? code : null;
+
+function title(company: Company, declaration: TitleInput, period: { type: 'QUARTER' | 'HALF_YEAR'; value: number; year: number }, categories: string[], withNameEn = true): Obj {
+  const { kind, data } = declaration;
+  const notice = kind === 'notice';
   const code = company.bin_iin ?? '';
   const name = (company.organization_name ?? '').trim();
   const type = taxpayerType(company);
@@ -49,9 +65,11 @@ function title(company: Company, period: { type: 'QUARTER' | 'HALF_YEAR'; value:
     taxpayerCategories: categories,
     creatorType: type, creatorCode: code,
     creatorNameRu: name, creatorNameKk: name, creatorNameEn: name, creatorNameQq: name,
-    declarationTypes: ['NEXT_PRIORITY'],
-    ogdCodeByLocation: null, ogdCodeByResidence: null,
-    currencyCode: 'KZT', noticeNumber: '', noticeDate: null,
+    declarationTypes: [ISNA_KIND[kind]],
+    ogdCodeByLocation: ogd(data.ogdLocation), ogdCodeByResidence: ogd(data.ogdResidence),
+    currencyCode: 'KZT',
+    noticeNumber: notice ? data.noticeNumber.trim() : '',
+    noticeDate: notice && isoDay(data.noticeDate) ? isoToDots(isoDay(data.noticeDate)!) : null,
   };
 }
 
@@ -104,7 +122,7 @@ export function isna200(declaration: Declaration<'200.00', Data200>, company: Co
   }
   app._001 = { ...(app._001 as Obj), A: value('200.01.001 A', 3), B: null, C: null, D: null, E: null };
   return {
-    ...title(company, { type: 'QUARTER', value: declaration.period, year: declaration.year }, meta.categories ?? []),
+    ...title(company, declaration, { type: 'QUARTER', value: declaration.period, year: declaration.year }, meta.categories ?? []),
     fnoContent: {
       type: 'fno200',
       taxpayerResponsibility: responsibility(declaration.data.director, declaration.data.submitDate, {
@@ -134,7 +152,7 @@ export function isna300(declaration: Declaration<'300.00', Data300>, company: Co
   const pair = (code: string) => ab(A(L(code)), B(L(code)));
   const data = declaration.data;
   return {
-    ...title(company, { type: 'QUARTER', value: declaration.period, year: declaration.year }, []),
+    ...title(company, declaration, { type: 'QUARTER', value: declaration.period, year: declaration.year }, []),
     fnoContent: {
       type: 'fno300',
       taxpayerResponsibility: responsibility(data.director, data.submitDate),
@@ -223,17 +241,26 @@ export function isna910(declaration: Declaration910, company: Company, result: R
     social[line(i)] = { ...Object.fromEntries(ROMAN6.map((k, m) => [k, n(row?.months[m])])), total: n(row?.total) };
   }
   const activities = Object.fromEntries('ABCDEFGHIJKL'.split('').map((k, i) => [k, data.activities[i] ?? '']));
-  const rows = result.appendix.map((row, index): Obj => ({
-    index, A: row.n, B: row.place.ugd, C: row.place.city.trim(), D: row.place.street.trim(), E: row.place.house.trim(), F: row.place.flat.trim(),
-    G: row.place.rate, H: n(row.income), I: n(row.share), J: n(row.reduction), K: n(row.base), L: n(row.tax),
+  // As in 1C: row "000001" is ИТОГО over the places, the places follow from "000002"; K is
+  // { value, manual }. Codes in column A count rows, not places.
+  const code = (index: number) => String(index + 1).padStart(6, '0');
+  const places = result.appendix.map((row, i): Obj => ({
+    A: code(i + 1), B: row.place.ugd, C: row.place.city.trim(), D: row.place.street.trim(), E: row.place.house.trim(), F: row.place.flat.trim(),
+    G: row.place.rate, H: n(row.income), I: n(row.share), J: n(row.reduction), K: val(n(row.base)), L: n(row.tax), index: i + 1,
   }));
+  const total = (pick: (row: Result910['appendix'][number]) => number | null | undefined) =>
+    n(Math.round(result.appendix.reduce((s, row) => s + (pick(row) ?? 0), 0) * 100) / 100);
+  const rows: Obj[] = places.length ? [{
+    A: code(0), B: null, C: null, D: null, E: null, F: null, G: null,
+    H: total(r => r.income), I: total(r => r.share), J: total(r => r.reduction), K: val(total(r => r.base)), L: total(r => r.tax), index: 0,
+  }, ...places] : [];
   return {
-    ...title(company, { type: 'HALF_YEAR', value: declaration.period, year: declaration.year }, isIp ? [data.keepsAccounting ? 'A' : 'B'] : [], false),
+    ...title(company, declaration, { type: 'HALF_YEAR', value: declaration.period, year: declaration.year }, isIp ? [data.keepsAccounting ? 'A' : 'B'] : [], false),
     fnoContent: {
       type: 'fno910',
       taxpayerResponsibility: responsibility(data.director, data.submitDate),
       commonInfo: {
-        selectedApplications: rows.length ? ['application_01'] : [],
+        selectedApplications: places.length ? ['application_01'] : [],
         _4: taxpayerType(company),
         _8: data.resident ? 'A' : 'B',
         _10: activities,
@@ -241,7 +268,7 @@ export function isna910(declaration: Declaration910, company: Company, result: R
       },
       calculatedTax: { _001: lineValue('910.00.001'), _002: lineValue('910.00.002'), _003: lineValue('910.00.003'), _004: lineValue('910.00.004') },
       calculatedSocialPaymentForIP: social,
-      application_01: { _3: rows.length || null, _001: n(result.appendixReduction), table: rows },
+      application_01: { _3: places.length || null, _001: n(result.appendixReduction), table: rows },
     },
   };
 }

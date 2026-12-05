@@ -80,7 +80,8 @@ const TransactionDialog: React.FC<TransactionDialogProps> = ({
                   <SelectValue placeholder="Выберите категорию" />
                 </SelectTrigger>
                 <SelectContent>
-                  {CATEGORY_OPTIONS.map(option => (
+                  {/* A category from elsewhere (e.g. transferred from 1C) stays selectable. */}
+                  {(formData.category && !CATEGORY_OPTIONS.includes(formData.category) ? [formData.category, ...CATEGORY_OPTIONS] : CATEGORY_OPTIONS).map(option => (
                     <SelectItem value={option} key={option}>{option}</SelectItem>
                   ))}
                 </SelectContent>

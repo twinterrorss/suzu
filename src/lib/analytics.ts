@@ -53,7 +53,7 @@ export const EVENTS = {
   record_saved: { entity: ENTITIES, change: ['created', 'updated', 'deleted'], count: COUNTS },
   file_exported: { section: SECTIONS, format: ['csv', 'xlsx', 'print', 'xml', 'json'] },
   esf_sent: { mode: ['send', 'status'], result: ['ok', 'failed'], total: COUNTS },
-  import_completed: { kind: ['clients', 'inventory', 'employees'], count: COUNTS, with_errors: YES_NO },
+  import_completed: { kind: ['clients', 'inventory', 'employees', 'dump'], count: COUNTS, with_errors: YES_NO },
   search_used: { section: SECTIONS, found: YES_NO },
   signed_in: {},
   signed_out: {},

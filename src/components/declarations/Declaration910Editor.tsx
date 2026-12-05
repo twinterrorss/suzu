@@ -92,7 +92,7 @@ const Declaration910Editor = ({ declaration, onSave, onDelete }: Props) => {
           {!locked && <Button variant="ghost" disabled={busy} onClick={() => { if (window.confirm('Удалить декларацию?')) void onDelete(); }}>Удалить</Button>}
         </div>
       </div>
-      {result && <IsnaNotes blockers={isnaBlocked} notes={isnaNotes(draft.form, company)} />}
+      {result && <IsnaNotes blockers={isnaBlocked} notes={isnaNotes(draft.form, draft.kind)} />}
       {dirty && <p role="status" className="text-sm">Есть несохранённые изменения.</p>}
       {loadingSources && <p role="status" className="text-sm">Загружаем продажи и ведомости…</p>}
       {buildError && <Alert variant="destructive"><AlertDescription>{buildError}</AlertDescription></Alert>}

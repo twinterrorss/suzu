@@ -17,6 +17,7 @@ import { countOf, track, trackFailure, trackRecord, yesNo } from '@/lib/analytic
 import type { Employee } from '@/pages/Employees';
 import type { InventoryItem } from '@/pages/Inventory';
 import { readXlsx, type Cell } from '@/utils/import1c/xlsx';
+import DumpImport from '@/components/import1c/DumpImport';
 import {
   autoMap, FIELDS, findHeader, KIND_TITLES, nameKey, planImport, summarize,
   type ClientRecord, type EmployeeRecord, type ImportKind, type InventoryRecord, type Mapping, type RowAction,
@@ -52,6 +53,7 @@ const Import1C = () => {
   const { user } = useAuth();
   const { isDemo } = useDemoMode();
   const queryClient = useQueryClient();
+  const [mode, setMode] = useState<'excel' | 'dump'>('excel');
   const [kind, setKind] = useState<ImportKind>('clients');
   const [fileName, setFileName] = useState('');
   const [rows, setRows] = useState<Cell[][] | null>(null);
@@ -150,9 +152,15 @@ const Import1C = () => {
       <div className="space-y-6">
         <div>
           <h1 className="text-3xl font-bold tracking-tight">Перенос из 1С</h1>
-          <p className="mt-1 text-muted-foreground">Загрузите таблицы, сохранённые из 1С в Excel. Подходит любая версия 1С, в том числе «Бухгалтерия для Казахстана» 2.0 и 3.0.</p>
+          <p className="mt-1 text-muted-foreground">Загрузите таблицы, сохранённые из 1С в Excel (любая версия 1С), или архив данных «Бухгалтерии для Казахстана» 3.0.</p>
         </div>
 
+        <div className="flex flex-wrap gap-2" role="tablist" aria-label="Способ переноса">
+          <Button role="tab" aria-selected={mode === 'excel'} variant={mode === 'excel' ? 'default' : 'outline'} onClick={() => setMode('excel')}>Таблицы Excel</Button>
+          <Button role="tab" aria-selected={mode === 'dump'} variant={mode === 'dump' ? 'default' : 'outline'} onClick={() => setMode('dump')}>Архив 1С 3.0 (data_dump.zip)</Button>
+        </div>
+
+        {mode === 'dump' ? <DumpImport /> : <>
         <div className="flex flex-wrap gap-2" role="tablist" aria-label="Что переносим">
           {(Object.keys(KIND_TITLES) as ImportKind[]).map(k => (
             <Button key={k} role="tab" aria-selected={kind === k} variant={kind === k ? 'default' : 'outline'} onClick={() => reset(k)}>{KIND_TITLES[k]}</Button>
@@ -231,6 +239,7 @@ const Import1C = () => {
             </CardContent>
           </Card>
         )}
+        </>}
       </div>
     </PageContainer>
   );

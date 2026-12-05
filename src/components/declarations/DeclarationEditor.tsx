@@ -160,7 +160,7 @@ const DeclarationEditor = ({ declaration, onSave, onDelete }: Props) => {
           {!locked && <Button variant="ghost" disabled={busy} onClick={() => { if (window.confirm('Удалить декларацию?')) void onDelete(); }}>Удалить</Button>}
         </div>
       </div>
-      {result && <IsnaNotes blockers={isnaBlocked} notes={isnaNotes(draft.form, company)} />}
+      {result && <IsnaNotes blockers={isnaBlocked} notes={isnaNotes(draft.form, draft.kind)} />}
       {dirty && <p role="status" className="text-sm">Есть несохранённые изменения.</p>}
       {loading && <p role="status" className="text-sm">Загружаем данные учёта…</p>}
       {buildError && <Alert variant="destructive"><AlertDescription>{buildError}</AlertDescription></Alert>}
@@ -181,7 +181,8 @@ const DeclarationEditor = ({ declaration, onSave, onDelete }: Props) => {
               <div className="space-y-1"><Label htmlFor="d-notice-date">Дата уведомления</Label><Input id="d-notice-date" type="date" value={data.noticeDate} onChange={e => setCommon({ noticeDate: e.target.value })} /></div>
             </>}
             <div className="space-y-1"><Label htmlFor="d-director">ФИО руководителя</Label><Input id="d-director" value={data.director} onChange={e => setCommon({ director: e.target.value })} /></div>
-            <div className="space-y-1"><Label htmlFor="d-ogd">Код органа госдоходов</Label><Input id="d-ogd" inputMode="numeric" maxLength={4} value={data.ogdLocation} onChange={e => setCommon({ ogdLocation: e.target.value.trim() })} /></div>
+            <div className="space-y-1"><Label htmlFor="d-ogd">Код ОГД по месту нахождения</Label><Input id="d-ogd" inputMode="numeric" maxLength={4} value={data.ogdLocation} onChange={e => setCommon({ ogdLocation: e.target.value.trim() })} /></div>
+            {company.entity_type === 'ip' && <div className="space-y-1"><Label htmlFor="d-ogd-res">Код ОГД по месту жительства</Label><Input id="d-ogd-res" inputMode="numeric" maxLength={4} value={data.ogdResidence ?? ''} onChange={e => setCommon({ ogdResidence: e.target.value.trim() })} /></div>}
             <div className="space-y-1"><Label htmlFor="d-submit">Дата подачи</Label><Input id="d-submit" type="date" value={data.submitDate} onChange={e => setCommon({ submitDate: e.target.value })} /></div>
             <div className="flex items-center gap-2"><Switch id="d-resident" checked={data.resident} disabled={locked} onCheckedChange={v => setCommon({ resident: v })} /><Label htmlFor="d-resident">Резидент Республики Казахстан</Label></div>
 

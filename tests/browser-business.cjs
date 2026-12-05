@@ -226,7 +226,7 @@ const B = '00000000-0000-4000-8000-000000000002';
     assert.equal(await cellText('line-300.00.001-1'), '1 600');
     assert.equal(await cellText('line-300.00.005-0'), '23 457'); // sale without VAT, rounded to tenge
     await page.getByTestId('declaration-errors').getByText(/органа государственных доходов/).waitFor();
-    await page.getByLabel('Код органа госдоходов', {exact:true}).fill('6205');
+    await page.getByLabel('Код ОГД по месту нахождения', {exact:true}).fill('6205');
     await page.getByLabel('ФИО руководителя', {exact:true}).fill('Петров П.');
     await page.getByLabel('НДС в зачёт по счетам-фактурам (300.00.013 I B), ₸', {exact:true}).fill('600');
     // Proportional method: 600 × 29,89% = 179; payable 1 600 − 179.
@@ -582,7 +582,9 @@ const B = '00000000-0000-4000-8000-000000000002';
     assert.equal(await page.getByTestId('declaration-errors').count(), 0);
     const [simplifiedDownload] = await Promise.all([page.waitForEvent('download'), page.getByTestId('isna-download').click()]);
     const simplifiedJson = JSON.parse(require('node:fs').readFileSync(await simplifiedDownload.path(), 'utf8').slice(1));
-    assert.deepEqual([simplifiedJson.periodType, simplifiedJson.fnoContent.calculatedTax._004, simplifiedJson.fnoContent.application_01.table[0].G], ['HALF_YEAR', 1004, 3]);
+    // Row "000001" of 910.01 is ИТОГО, as in 1C; the place of activity follows.
+    const appendixRows = simplifiedJson.fnoContent.application_01.table;
+    assert.deepEqual([simplifiedJson.periodType, simplifiedJson.fnoContent.calculatedTax._004, appendixRows[0].A, appendixRows[1].A, appendixRows[1].G], ['HALF_YEAR', 1004, '000001', '000002', 3]);
     await page.getByRole('button', {name:'Сохранить', exact:true}).click();
     await page.getByRole('status').filter({hasText:'Есть несохранённые изменения'}).waitFor({state:'hidden'});
     await page.reload(); await page.getByRole('heading', {name:'Форма 910.00 — II полугодие 2026', exact:true}).waitFor();

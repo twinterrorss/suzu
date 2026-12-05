@@ -108,15 +108,52 @@ test('ISNA 910.00: structure as exported from 1C, appendix rows, social payments
   assert.equal(c.calculatedSocialPaymentForIP._006.I,5000); assert.equal(c.calculatedSocialPaymentForIP._005.I,100000);
   assert.equal(c.calculatedSocialPaymentForIP._008.total,10000+8500*5);
   assert.equal(c.application_01._3,1);
-  assert.deepEqual(c.application_01.table[0],{index:0,A:1,B:'6205',C:'Алматы',D:'Абая',E:'1',F:'',G:4,H:10_000_000,I:100,J:null,K:10_000_000,L:400_000});
+  // As in 1C: row "000001" is ИТОГО, places start from "000002", K is {value, manual}.
+  const rows = c.application_01.table;
+  assert.deepEqual(rows[0],{A:'000001',B:null,C:null,D:null,E:null,F:null,G:null,H:10_000_000,I:100,J:null,K:{value:10_000_000,manual:true},L:400_000,index:0});
+  assert.deepEqual(rows[1],{A:'000002',B:'6205',C:'Алматы',D:'Абая',E:'1',F:'',G:4,H:10_000_000,I:100,J:null,K:{value:10_000_000,manual:true},L:400_000,index:1});
+  const appendixSample = JSON.parse(fs.readFileSync(path.join(__dirname,'fixtures/isna/910-01.json'),'utf8'));
+  assert.deepEqual(rows.map(shape),appendixSample.table.map(shape));
+  assert.deepEqual(Object.keys(c.application_01).sort(),Object.keys(appendixSample).sort());
+  assert.equal(json.ogdCodeByLocation,'6205'); assert.equal(json.ogdCodeByResidence,null);
 });
 
-test('ISNA export is offered only for regular 910/300/200 declarations without errors',()=>{
+test('ISNA: kind of declaration, notice number and date, offices as in the 1C samples',()=>{
+  const company = IP;
+  const base = {...F910.emptyData910({oked:'46909',director_name:'Иванов Иван Иванович',entity_type:'ip'},2026),
+    places:[{ugd:'6205',city:'Алматы',street:'Абая',house:'1',flat:'',rate:4,income:null}],ogdLocation:'6205',ogdResidence:'6206',submitDate:'2026-11-27'};
+  const make = (kind, extra={}) => {
+    const declaration = {id:'x',form:'910.00',year:2026,period:1,kind,status:'draft',updatedAt:'',data:{...base,...extra}};
+    const result = F910.build910({declaration,company,ledgerIncome:1_000_000,suggestedReduction:0});
+    assert.deepEqual(result.errors,[]);
+    return I.isna910(declaration,company,result);
+  };
+  const codes = {initial:'PRIORITY',regular:'NEXT_PRIORITY',additional:'ADDITIONAL',liquidation:'LIQUIDATION'};
+  for (const [kind,code] of Object.entries(codes)) {
+    const json = make(kind);
+    assert.deepEqual(json.declarationTypes,[code]); assert.equal(json.noticeNumber,''); assert.equal(json.noticeDate,null);
+    assert.deepEqual(I.isnaBlockers({form:'910.00',kind,errors:[],inputErrors:0}),[]);
+  }
+  const notice = make('notice',{noticeNumber:' 777123 ',noticeDate:'2026-11-14'});
+  assert.deepEqual(notice.declarationTypes,['BY_NOTIFICATION']);
+  assert.equal(notice.noticeNumber,'777123'); assert.equal(notice.noticeDate,'14.11.2026');
+  assert.equal(notice.ogdCodeByLocation,'6205'); assert.equal(notice.ogdCodeByResidence,'6206');
+  // 200.00 and 300.00 take the offices from the common fields too.
+  const company200 = {...IP,tax_regime:'general'};
+  const declaration = decl('200.00',3,{...D200.emptyData200(company200,2026),...common,ogdResidence:'6206'},'additional');
+  const result = D200.build200({declaration,company:company200,payrolls:[]});
+  const json = I.isna200(declaration,company200,result);
+  assert.deepEqual([json.declarationTypes[0],json.ogdCodeByLocation,json.ogdCodeByResidence],['ADDITIONAL','6205','6206']);
+  assert.match(I.isnaNotes('200.00','additional').join(' '),/910\.00/);
+  assert.match(D200.build200({declaration:{...declaration,data:{...declaration.data,ogdResidence:'62'}},company:company200,payrolls:[]}).errors.join(' '),/месту жительства/);
+});
+
+test('ISNA export is offered for 910/300/200 declarations of any kind without errors',()=>{
   assert.deepEqual(I.isnaBlockers({form:'200.00',kind:'regular',errors:[],inputErrors:0}),[]);
   assert.match(I.isnaBlockers({form:'100.00',kind:'regular',errors:[],inputErrors:0}).join(' '),/100\.00/);
-  assert.match(I.isnaBlockers({form:'910.00',kind:'additional',errors:[],inputErrors:0}).join(' '),/очередной/);
+  assert.deepEqual(I.isnaBlockers({form:'910.00',kind:'additional',errors:[],inputErrors:0}),[]);
   assert.match(I.isnaBlockers({form:'300.00',kind:'regular',errors:['x'],inputErrors:0}).join(' '),/ошибки/);
-  assert.equal(I.isnaNotes('200.00',{entity_type:'ip'}).length,0);
-  assert.match(I.isnaNotes('910.00',{entity_type:'too'}).join(' '),/юридического лица.*910\.01|910\.01/s);
+  assert.equal(I.isnaNotes('200.00','regular').length,0);
+  assert.equal(I.isnaNotes('910.00','notice').length,0);
   assert.equal(I.isnaFileName('910.00',2026,1,'900101300017'),'910.00_2026_1_900101300017.json');
 });

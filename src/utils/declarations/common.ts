@@ -22,6 +22,8 @@ export interface CommonData {
   noticeDate: string;
   director: string;
   ogdLocation: string;
+  /** Entrepreneurs: the state revenue office by place of residence. Absent in older drafts. */
+  ogdResidence?: string;
   submitDate: string;
   currency: string;
   resident: boolean;
@@ -50,7 +52,7 @@ export interface Company {
 }
 
 export const emptyCommon = (company: Company): CommonData => ({
-  noticeNumber: '', noticeDate: '', director: company.director_name ?? '', ogdLocation: '', submitDate: '', currency: 'KZT', resident: true,
+  noticeNumber: '', noticeDate: '', director: company.director_name ?? '', ogdLocation: '', ogdResidence: '', submitDate: '', currency: 'KZT', resident: true,
 });
 
 export function periodLabel(form: FormCode, year: number, period: number) {
@@ -83,6 +85,7 @@ export function commonErrors(company: Company, data: CommonData, kind: Declarati
   if (!company.organization_name?.trim()) errors.push('Укажите наименование (ФИО предпринимателя) в реквизитах компании.');
   if (kind === 'notice' && (!data.noticeNumber.trim() || !isoDay(data.noticeDate))) errors.push('Для декларации по уведомлению укажите номер и дату уведомления.');
   if (!/^\d{4}$/.test(data.ogdLocation)) errors.push('Укажите четырёхзначный код органа государственных доходов.');
+  if (data.ogdResidence && !/^\d{4}$/.test(data.ogdResidence)) errors.push('Код органа госдоходов по месту жительства — четыре цифры.');
   if (!data.director.trim()) errors.push('Укажите ФИО руководителя (раздел «Ответственность налогоплательщика»).');
   return errors;
 }

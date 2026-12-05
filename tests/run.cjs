@@ -18,5 +18,6 @@ require('./goszakup-proxy.cjs');
 require('./assistant.cjs');
 require('./analytics.cjs');
 require('./import1c.cjs');
+require('./import1c-dump.cjs');
 require('./contracts.cjs');
 require('./ops.cjs');

@@ -1,0 +1,42 @@
+{
+ "_3": 1,
+ "_001": null,
+ "table": [
+  {
+   "A": "000001",
+   "B": null,
+   "C": null,
+   "D": null,
+   "E": null,
+   "F": null,
+   "G": null,
+   "H": 0,
+   "I": 0,
+   "J": 0,
+   "K": {
+    "value": null,
+    "manual": true
+   },
+   "L": null,
+   "index": 0
+  },
+  {
+   "A": "000002",
+   "B": "x",
+   "C": "x",
+   "D": "x",
+   "E": "x",
+   "F": "x",
+   "G": 0,
+   "H": 0,
+   "I": 0,
+   "J": 0,
+   "K": {
+    "value": null,
+    "manual": true
+   },
+   "L": null,
+   "index": 1
+  }
+ ]
+}
