@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input';
 import { useAuth } from '@/contexts/auth';
 import { track, yesNo, type HelpPlace, type HelpState } from '@/lib/analytics';
 import { useDemoMode } from '@/contexts/demo';
+import { usePageMeta } from '@/hooks/usePageMeta';
 import { HELP, HELP_ARTICLES, articlesForSection, findArticle, helpBlocks, searchHelp, type HelpArticle } from '@/content/help';
 
 const from = (helpFrom: HelpPlace): HelpState => ({ helpFrom });
@@ -99,11 +100,9 @@ export default function Help() {
     const timer = setTimeout(() => track('search_used', { section: 'help', found: yesNo(found) }), 1500);
     return () => clearTimeout(timer);
   }, [query, searching, found]);
-  useEffect(() => {
-    const previous = document.title;
-    document.title = article ? `${article.title} — помощь Suzu` : 'Центр помощи Suzu';
-    return () => { document.title = previous; };
-  }, [article]);
+  usePageMeta(article
+    ? { title: `${article.title} — помощь Suzu`, description: article.summary, path: `/help/${article.id}` }
+    : { title: 'Центр помощи Suzu — бесплатная бухгалтерская программа', description: 'Инструкции по Suzu: регистрация, перенос из 1С, продажи и расходы, зарплата, налоги, декларации и ЭСФ для ИП и ТОО в Казахстане.', path: '/help' });
 
   // One event per page shown; the redirect below is not a page. The state names the place the reader came from.
   const redirected = section.length === 1;

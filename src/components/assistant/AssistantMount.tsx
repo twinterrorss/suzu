@@ -5,8 +5,8 @@ import { useDemoMode } from '@/contexts/demo';
 
 const AssistantChat = lazy(() => import('./AssistantChat'));
 
-// Pages without the assistant: the landing and the sign-in flow.
-const HIDDEN = ['/', '/landing', '/logo-generator', '/reset-password', '/signin', '/signup', '/verify-email'];
+// Pages without the assistant: the landing, the sign-in flow and the support chat, whose message box it would cover.
+const HIDDEN = ['/', '/landing', '/logo-generator', '/reset-password', '/signin', '/signup', '/verify-email', '/support'];
 
 /** One chat for the whole app, so an open conversation survives moving between sections. */
 export default function AssistantMount() {

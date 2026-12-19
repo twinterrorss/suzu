@@ -62,10 +62,9 @@ const { archive, SALE_CONTRACT, GOODS, ATTORNEY, ACT } = require('./dump-archive
     await page.getByText('Банк и касса: 4 к переносу').waitFor();
     await page.getByText('Зарплата: 2 к переносу, пропуск 1').waitFor();
     await page.getByText('не попадают: это доходы и расходы прошлых периодов', { exact: false }).waitFor();
-    // The balances Suzu will show are those of 1C; documents with no place in Suzu are listed.
+    // The balances Suzu will show are those of 1C. The «Остаётся в 1С» list is hidden for now.
     await page.getByText(/касса 3\s000,00 ₸, банк 54\s660,00 ₸ — столько же покажет Suzu/).waitFor();
-    await page.getByRole('heading', { name: 'Остаётся в 1С' }).waitFor();
-    await page.getByText('Основные средства и НМА').waitFor();
+    assert.equal(await page.getByRole('heading', { name: 'Остаётся в 1С' }).count(), 0);
 
     // The preview of a section explains each row.
     await page.getByRole('tab', { name: 'Долги на начало учёта' }).click();

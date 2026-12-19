@@ -7,18 +7,22 @@
 //     read-only queries with the operator's Ministry of Finance token, which stays on the server.
 //   GET/POST /assistant — AI assistant over the help center (scripts/assistant-proxy.mjs): any
 //     OpenAI-compatible model chosen by the operator, key on the server, daily limits per user.
-// Both need Authorization: Bearer <Supabase access token>; bodies are not logged.
+//   POST /support/notify {id} — Telegram notice to the operator about a user's new message in «Поддержка»
+//     (scripts/support-notify-proxy.mjs): the text is read from Supabase with the user's token.
+// All need Authorization: Bearer <Supabase access token>; bodies are not logged.
 // Configuration (environment): ESF_PROXY_PORT (8787), ESF_PROXY_HOST (127.0.0.1),
 //   ALLOWED_ORIGIN (https://suzu.kz), SUPABASE_URL (http://127.0.0.1:8000), SUPABASE_ANON_KEY,
 //   ESF_PROD_URL, ESF_TEST_URL, GOSZAKUP_TOKEN, GOSZAKUP_URL, ASSISTANT_BASE_URL, ASSISTANT_API_KEY,
 //   ASSISTANT_MODEL, ASSISTANT_DAILY_LIMIT (30), ASSISTANT_GLOBAL_DAILY_LIMIT (1000),
 //   ASSISTANT_MAX_TOKENS (1200), ASSISTANT_KNOWLEDGE_URL (https://suzu.kz/help-knowledge.json) or
-//   ASSISTANT_KNOWLEDGE_FILE (/srv/accounting-app/dist/help-knowledge.json).
+//   ASSISTANT_KNOWLEDGE_FILE (/srv/accounting-app/dist/help-knowledge.json), SUPPORT_TELEGRAM_BOT_TOKEN,
+//   SUPPORT_TELEGRAM_CHAT_ID, SUPPORT_APP_URL (https://suzu.kz).
 import http from 'node:http';
 import { createHash } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { createGoszakup, GOSZAKUP_OPERATIONS } from './goszakup-proxy.mjs';
 import { createAssistant } from './assistant-proxy.mjs';
+import { createSupportNotifier } from './support-notify-proxy.mjs';
 
 export const OPERATIONS = {
   AuthService: ['createAuthTicketRequest'],
@@ -48,13 +52,15 @@ export function createProxy(options = {}) {
   const limit = options.rateLimit ?? { requests: 120, windowMs: 10 * 60_000 };
   const goszakup = createGoszakup({ token: options.goszakupToken, url: options.goszakupUrl, fetch: fetchImpl, now, timeoutMs: Math.min(timeoutMs, 60_000) });
   const assistant = createAssistant({ ...options.assistant, fetch: fetchImpl, now });
-  const tokenCache = new Map(); // sha256(token) → { userId, until }
+  const supportNotify = createSupportNotifier({ ...options.support, supabaseUrl: options.supabaseUrl, anonKey: options.anonKey, fetch: fetchImpl, now });
+  const tokenCache = new Map(); // sha256(token) → { userId, email, until }
+  const emails = new Map(); // userId → e-mail, for the support notice
   const hits = new Map(); // userId → timestamps
 
   async function verifyUser(token) {
     const key = createHash('sha256').update(token).digest('hex');
     const cached = tokenCache.get(key);
-    if (cached && cached.until > now()) return cached.userId;
+    if (cached && cached.until > now()) { emails.set(cached.userId, cached.email); return cached.userId; }
     const response = await fetchImpl(`${options.supabaseUrl ?? 'http://127.0.0.1:8000'}/auth/v1/user`, {
       headers: { apikey: options.anonKey ?? '', Authorization: `Bearer ${token}` },
     }).catch(() => null);
@@ -62,7 +68,10 @@ export function createProxy(options = {}) {
     const user = await response.json().catch(() => null);
     if (!user || typeof user.id !== 'string') return null;
     if (tokenCache.size > 10_000) tokenCache.clear();
-    tokenCache.set(key, { userId: user.id, until: now() + 60_000 });
+    if (emails.size > 10_000) emails.clear();
+    const email = typeof user.email === 'string' ? user.email : null;
+    tokenCache.set(key, { userId: user.id, email, until: now() + 60_000 });
+    emails.set(user.id, email);
     return user.id;
   }
   function allowed(userId) {
@@ -87,9 +96,10 @@ export function createProxy(options = {}) {
     const path = (req.url ?? '').split('?')[0];
     const isGoszakup = path === '/goszakup';
     const isAssistant = path === '/assistant';
+    const isSupport = path === '/support/notify';
     const match = /^\/esf\/(prod|test)\/([A-Za-z]+)$/.exec(path);
-    if (req.method === 'OPTIONS') { send((match || isGoszakup || isAssistant) && origin === allowedOrigin ? 204 : 403, ''); return; }
-    if (!isGoszakup && !isAssistant && (!match || !(match[2] in OPERATIONS))) { send(404, 'Not found'); return; }
+    if (req.method === 'OPTIONS') { send((match || isGoszakup || isAssistant || isSupport) && origin === allowedOrigin ? 204 : 403, ''); return; }
+    if (!isGoszakup && !isAssistant && !isSupport && (!match || !(match[2] in OPERATIONS))) { send(404, 'Not found'); return; }
     if (req.method !== 'POST' && !(isAssistant && req.method === 'GET')) { send(405, 'Method not allowed'); return; }
     if (origin !== undefined && origin !== allowedOrigin) { send(403, 'Origin not allowed'); return; }
     const token = /^Bearer (\S+)$/.exec(req.headers.authorization ?? '')?.[1];
@@ -97,7 +107,7 @@ export function createProxy(options = {}) {
     if (!userId) { send(401, 'Unauthorized'); return; }
     if (!allowed(userId)) { send(429, 'Too many requests'); return; }
 
-    const maxBody = isGoszakup ? 16 * 1024 : isAssistant ? 64 * 1024 : MAX_BODY;
+    const maxBody = isSupport ? 1024 : isGoszakup ? 16 * 1024 : isAssistant ? 64 * 1024 : MAX_BODY;
     const chunks = []; let size = 0;
     try {
       for await (const chunk of req) {
@@ -113,6 +123,12 @@ export function createProxy(options = {}) {
       res.on('close', () => { if (!res.writableFinished) closed.abort(); });
       const result = await assistant({ method: req.method, body, userId, res, headers: cors, signal: closed.signal });
       log({ time: new Date(started).toISOString(), user: userId, service: 'assistant', method: req.method, ...result, ms: now() - started });
+      return;
+    }
+    if (isSupport) {
+      const result = await supportNotify({ body, token, userId, email: emails.get(userId) ?? null });
+      send(result.status, '');
+      log({ time: new Date(started).toISOString(), user: userId, service: 'support', ...result, ms: now() - started });
       return;
     }
     if (isGoszakup) {
@@ -157,6 +173,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
       maxTokens: positive(process.env.ASSISTANT_MAX_TOKENS), knowledgeFile: process.env.ASSISTANT_KNOWLEDGE_FILE || undefined,
       knowledgeUrl: process.env.ASSISTANT_KNOWLEDGE_URL || undefined,
     },
+    support: { botToken: process.env.SUPPORT_TELEGRAM_BOT_TOKEN, chatId: process.env.SUPPORT_TELEGRAM_CHAT_ID, appUrl: process.env.SUPPORT_APP_URL },
     upstreams: { ...(process.env.ESF_PROD_URL ? { prod: process.env.ESF_PROD_URL } : {}), ...(process.env.ESF_TEST_URL ? { test: process.env.ESF_TEST_URL } : {}) },
   });
   const port = Number(process.env.ESF_PROXY_PORT ?? 8787), host = process.env.ESF_PROXY_HOST ?? '127.0.0.1';

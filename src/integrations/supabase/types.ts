@@ -9,6 +9,8 @@ export type Json =
 type TableShape<R, I = Partial<R>> = { Row: R; Insert: I; Update: Partial<R>; Relationships: [] };
 type AccountRow = { id: string; user_id: string; account_code: string; account_name: string; account_type: string; parent_account_id: string | null; is_active: boolean; created_at: string; updated_at: string };
 type CategoryRow = { id: string; user_id: string; name: string; description: string; icon: string | null; color: string | null; created_at: string; updated_at: string };
+type SupportMessageRow = { id: number; user_id: string; from_admin: boolean; author_id: string | null; body: string; created_at: string; read_at: string | null };
+type SupportUserRow = { user_id: string; email: string | null; full_name: string | null; organization_name: string | null };
 export type Database = {
   // Allows to automatically instantiate createClient with right options
   // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
@@ -18,6 +20,7 @@ export type Database = {
   public: {
     Tables: {
       user_collections: TableShape<{user_id: string; name: string; records: Json; revision: number; updated_at: string}>
+      support_messages: TableShape<SupportMessageRow, never>
       expense_categories: TableShape<CategoryRow, Pick<CategoryRow, 'user_id' | 'name'> & Partial<CategoryRow>>
       chart_of_accounts: TableShape<AccountRow, Pick<AccountRow, 'user_id' | 'account_code' | 'account_name' | 'account_type'> & Partial<AccountRow>>
       audit_trail: {
@@ -228,6 +231,12 @@ export type Database = {
     Functions: {
       save_user_collection: { Args: { p_user_id: string; p_name: string; p_records: Json; p_revision: number }; Returns: number }
       get_chart_of_accounts: { Args: { p_user_id: string }; Returns: AccountRow[] }
+      is_app_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
+      send_support_message: { Args: { p_body: string; p_user_id?: string }; Returns: SupportMessageRow }
+      mark_support_read: { Args: { p_user_id?: string }; Returns: number }
+      support_unread_count: { Args: Record<PropertyKey, never>; Returns: number }
+      admin_support_conversations: { Args: Record<PropertyKey, never>; Returns: (SupportUserRow & { last_body: string; last_from_admin: boolean; last_at: string; unread: number })[] }
+      admin_find_users: { Args: { p_query: string }; Returns: SupportUserRow[] }
       get_audit_trail: {
         Args: {
           p_record_filter?: string

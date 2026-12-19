@@ -16,8 +16,8 @@ const OLD_CONSENT_KEYS = ['suzu-analytics-consent-2', 'suzu-analytics-consent'];
 const ID_KEY = 'suzu-analytics-id';
 
 const SECTIONS = ['dashboard', 'sales', 'expenses', 'transactions', 'invoices', 'clients', 'contracts', 'esf', 'reports', 'employees', 'payroll',
-  'kazakhstan-tax', 'declarations', 'chart-of-accounts', 'categories', 'inventory', 'power-of-attorney', 'import', 'settings', 'help',
-  'landing', 'signin', 'signup', 'verify-email', 'reset-password', 'privacy', 'other'] as const;
+  'kazakhstan-tax', 'declarations', 'chart-of-accounts', 'categories', 'inventory', 'power-of-attorney', 'import', 'support', 'settings', 'help',
+  'landing', 'alternativa-1c', 'signin', 'signup', 'verify-email', 'reset-password', 'privacy', 'other'] as const;
 const ERROR_KINDS = ['network', 'access', 'validation', 'conflict', 'server'] as const;
 const YES_NO = ['yes', 'no'] as const;
 const VAT = ['16', '10', '5', '0', 'none'] as const;
@@ -26,10 +26,10 @@ const COUNTS = ['1', '2-5', '6-20', '21-100', '100+'] as const;
 const PLACES = ['sidebar', 'topbar', 'search', 'menu', 'list', 'related', 'next', 'chat', 'other'] as const;
 const ARTICLES = ['getting-started', 'company-requisites', 'demo', 'navigation', 'dashboard', 'sales', 'expenses', 'categories', 'transactions', 'invoices',
   'clients', 'reports', 'contracts', 'esf', 'power-of-attorney', 'employees', 'payroll', 'salary-calculator', 'regime-tax', 'vat', 'declarations', 'tax-years',
-  'chart-of-accounts', 'inventory', 'import-1c', 'profile-security', 'audit', 'data-export', 'limitations', 'ai-assistant', 'help-center', 'not-found'] as const;
+  'chart-of-accounts', 'inventory', 'import-1c', 'profile-security', 'audit', 'data-export', 'limitations', 'ai-assistant', 'support', 'help-center', 'not-found'] as const;
 /** What was being done when it failed: a collection that did not save or one of the forms. */
 const ACTIONS = ['contracts', 'declarations', 'employees', 'esf', 'expenses', 'inventory', 'payroll', 'powers_of_attorney', 'sales', 'tax_calculations', 'transactions',
-  'invoice', 'requisites', 'ai_chat', 'clients', 'chart_of_accounts', 'categories', 'profile', 'esf_send', 'import'] as const;
+  'invoice', 'requisites', 'ai_chat', 'clients', 'chart_of_accounts', 'categories', 'profile', 'esf_send', 'import', 'support'] as const;
 /** What a record belongs to: the app's collections and tables. */
 const ENTITIES = ['sales', 'expenses', 'transactions', 'invoices', 'clients', 'contracts', 'esf', 'employees', 'payroll', 'declarations', 'inventory',
   'powers_of_attorney', 'tax_calculations', 'chart_of_accounts', 'categories'] as const;

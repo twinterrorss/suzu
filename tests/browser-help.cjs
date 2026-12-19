@@ -17,7 +17,7 @@ const { APP_URL, projectUrl, browserOptions, installMockNetwork, seedSession } =
       await page.goto(APP_URL + '/', { waitUntil: 'domcontentloaded' });
       await page.getByRole('link', { name: 'Помощь', exact: true }).click();
       await page.getByRole('heading', { name: 'Центр помощи', exact: true }).waitFor();
-      assert.equal(await page.title(), 'Центр помощи Suzu');
+      assert.equal(await page.title(), 'Центр помощи Suzu — бесплатная бухгалтерская программа');
       await page.getByRole('heading', { name: 'Налоги и отчётность', exact: true }).waitFor();
       await page.getByLabel('Поиск по статьям', { exact: true }).fill('ЭСФ');
       const results = page.locator('main section[aria-live]');

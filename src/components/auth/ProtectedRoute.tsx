@@ -3,6 +3,7 @@ import React from 'react';
 import { Navigate } from 'react-router-dom';
 import { useAuth } from '@/contexts/auth';
 import { useDemoMode } from '@/contexts/demo';
+import { demoEnabled } from '@/lib/demo';
 
 interface ProtectedRouteProps {
   children: React.ReactNode;
@@ -10,7 +11,9 @@ interface ProtectedRouteProps {
 
 const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children }) => {
   const { user, loading } = useAuth();
-  const { isDemo } = useDemoMode();
+  // A link to ?demo=1 inside the app (the landing's «Посмотреть демо») renders this route before
+  // DemoModeProvider sees the parameter, so the address itself counts too.
+  const isDemo = useDemoMode().isDemo || demoEnabled();
 
   if (loading && !isDemo) {
     return <div className="flex items-center justify-center min-h-screen">Загрузка...</div>;

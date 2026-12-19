@@ -37,5 +37,5 @@ function run(file) {
       await new Promise(resolve => setTimeout(resolve, 200));
     }
   }
-  for (const file of ['browser.cjs', 'browser-forms.cjs', 'browser-company.cjs', 'browser-regime-tax.cjs', 'browser-auth.cjs', 'browser-business.cjs', 'browser-inventory.cjs', 'browser-transactions-export.cjs', 'browser-help.cjs', 'browser-import.cjs', 'browser-import-dump.cjs', 'browser-analytics.cjs', 'browser-privacy.cjs']) await run(file);
+  for (const file of ['browser.cjs', 'browser-forms.cjs', 'browser-company.cjs', 'browser-regime-tax.cjs', 'browser-auth.cjs', 'browser-business.cjs', 'browser-inventory.cjs', 'browser-transactions-export.cjs', 'browser-help.cjs', 'browser-seo.cjs', 'browser-import.cjs', 'browser-import-dump.cjs', 'browser-analytics.cjs', 'browser-privacy.cjs', 'browser-messages.cjs']) await run(file);
 })().catch(error => { console.error(error.message); process.exitCode = 1; }).finally(() => { server?.kill(); });

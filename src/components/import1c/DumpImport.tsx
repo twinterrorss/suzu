@@ -316,14 +316,7 @@ const DumpImport = () => {
                 </div>
                 {rows.length > PREVIEW_ROWS && <p className="text-sm text-muted-foreground">Показаны первые {PREVIEW_ROWS} строк из {rows.length}, сначала строки с ошибками.</p>}
                 <Button onClick={() => void apply()} disabled={saving || toSave === 0}>{saving ? 'Переносим…' : `Перенести ${toSave}`}</Button>
-                {plan.notTransferred.length > 0 && (
-                  <section aria-labelledby="not-transferred" className="space-y-2 border-t pt-4">
-                    <h3 id="not-transferred" className="font-medium">Остаётся в 1С</h3>
-                    <ul className="space-y-1 text-sm">
-                      {plan.notTransferred.map(n => <li key={n.label}><span className="font-medium">{n.label}</span> ({n.count}): <span className="text-muted-foreground">{n.reason}</span></li>)}
-                    </ul>
-                  </section>
-                )}
+                {/* The «Остаётся в 1С» list (plan.notTransferred) is hidden until its items are reworked. */}
               </>
             )}
           </CardContent>

@@ -11,10 +11,17 @@ const browserOptions = {
 };
 
 // No test is allowed to escape to a real API or external service, including a custom API domain.
-async function installMockNetwork(context, handler) {
+// Every page of the app polls the unread count of «Поддержка» and asks whether the user is an administrator
+// (the top bar button opens a window or the inbox); unless a test handles support itself (support: true),
+// those get 0 and false here, so strict fixtures need not know about them.
+async function installMockNetwork(context, handler, { support = false } = {}) {
   const blocked = [];
   await context.route('**/*', async route => {
     const url = new URL(route.request().url());
+    if (!support && route.request().url().startsWith(projectUrl + '/')) {
+      if (url.pathname.endsWith('/rest/v1/rpc/support_unread_count')) return route.fulfill({ status: 200, contentType: 'application/json', body: '0' });
+      if (url.pathname.endsWith('/rest/v1/rpc/is_app_admin')) return route.fulfill({ status: 200, contentType: 'application/json', body: 'false' });
+    }
     if (route.request().url().startsWith(projectUrl + '/')) return handler(route);
     if (url.origin === new URL(APP_URL).origin) return route.continue();
     blocked.push(url.origin + url.pathname);

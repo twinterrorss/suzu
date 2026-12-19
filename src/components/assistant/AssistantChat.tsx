@@ -8,6 +8,8 @@ import { sectionOf, track, trackFailure, type HelpState } from '@/lib/analytics'
 import { useAuth } from '@/contexts/auth';
 import { useDemoMode } from '@/contexts/demo';
 import { supabase } from '@/integrations/supabase/client';
+import { useIsSupportAdmin } from '@/hooks/useSupport';
+import { isSupportOpen, setSupportOpen, subscribeSupport } from '@/components/support/panel';
 import AssistantMarkdown from './AssistantMarkdown';
 import { OPEN_ASSISTANT_EVENT } from './events';
 import {
@@ -49,6 +51,11 @@ export default function AssistantChat() {
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const canChat = !!user && !isDemo;
+  const supportAdmin = useIsSupportAdmin().data === true;
+
+  // The support window takes the same corner: only one of the two is open.
+  useEffect(() => subscribeSupport(() => { if (isSupportOpen()) setOpen(false); }), []);
+  useEffect(() => { if (open) setSupportOpen(false); }, [open]);
 
   useEffect(() => { if (!busy) saveHistory(sessionStore(), messages); }, [messages, busy]);
   useEffect(() => () => abortRef.current?.abort(), []);
@@ -142,6 +149,9 @@ export default function AssistantChat() {
         </div> : <>
           {messages.length === 0 && <div className="space-y-3">
             <p className="text-muted-foreground">Спросите, как сделать что-нибудь в Suzu или где найти нужный раздел. ИИ чат знает центр помощи, но не видит ваши данные.</p>
+            <p className="text-muted-foreground">Нужен живой человек? {supportAdmin
+              ? <Link to="/support" onClick={() => setOpen(false)} className="text-primary underline">Напишите администратору</Link>
+              : <button type="button" onClick={() => setSupportOpen(true)} className="text-primary underline">Напишите администратору</button>}.</p>
             <div className="flex flex-wrap gap-2">{SUGGESTIONS.map(question =>
               <button key={question} type="button" disabled={busy || !!unavailable || !!exhausted} onClick={() => void send(question, true)}
                 className="rounded-full border px-3 py-1 text-left text-xs hover:bg-muted disabled:opacity-50">{question}</button>)}</div>

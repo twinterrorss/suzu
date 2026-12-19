@@ -4,17 +4,17 @@ import { cn } from '@/lib/utils';
 import { sectionOf, type HelpState } from '@/lib/analytics';
 
 /**
- * Opens help for the current section; from inside help it leads to the help center.
+ * The top bar's help button: opens help for the current section; from inside help it leads to the help center.
  * The section is resolved by the Help page, so the layout does not have to bundle the articles.
- * iconOnly hides the label on desktop (collapsed sidebar), compact hides it always.
+ * On a phone only the icon is shown.
  */
-export default function HelpLink({ iconOnly = false, compact = false, className, onClick }: { iconOnly?: boolean; compact?: boolean; className?: string; onClick?: () => void }) {
+export default function HelpLink({ className, onClick }: { className?: string; onClick?: () => void }) {
   const { pathname } = useLocation();
   const isHelp = pathname === '/help' || pathname.startsWith('/help/');
   return (
     <Link
       to={isHelp ? '/help' : `/help?for=/${pathname.split('/')[1]}`}
-      state={{ helpFrom: compact ? 'topbar' : 'sidebar', helpSection: sectionOf(pathname) } satisfies HelpState}
+      state={{ helpFrom: 'topbar', helpSection: sectionOf(pathname) } satisfies HelpState}
       onClick={onClick}
       aria-label="Помощь"
       aria-current={isHelp ? 'page' : undefined}
@@ -25,8 +25,8 @@ export default function HelpLink({ iconOnly = false, compact = false, className,
         className,
       )}
     >
-      <CircleHelp className={compact ? 'h-5 w-5' : 'h-4 w-4'} />
-      <span className={cn(iconOnly && 'md:hidden', compact && 'hidden')}>Помощь</span>
+      <CircleHelp className="h-5 w-5" />
+      <span className="hidden sm:inline">Помощь</span>
     </Link>
   );
 }

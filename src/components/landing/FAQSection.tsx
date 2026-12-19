@@ -1,9 +1,12 @@
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
 
 const questions = [
+  ['Suzu действительно бесплатный?', 'Да. Бухгалтерская программа Suzu бесплатна для пользователей: нет подписки, платных тарифов и привязки банковской карты.'],
+  ['Подходит ли Suzu для ИП и ТОО?', 'Да. В реквизитах указывается форма собственности (ТОО, АО, ИП и другие) и налоговый режим: общеустановленный или специальный налоговый режим на основе упрощённой декларации. Для ИП доступны также режим мобильного приложения и режим для крестьянских и фермерских хозяйств.'],
+  ['Можно ли перейти на Suzu с 1С?', 'Да. Контрагентов, товары и сотрудников можно перенести из таблиц Excel любой версии 1С, а из «Бухгалтерии для Казахстана» 3.0 — также остатки, документы, банк, кассу и зарплату.'],
   ['Можно попробовать без регистрации?', 'Да. Откройте демо, чтобы посмотреть разделы на примере данных. Изменения в демо не сохраняются.'],
   ['Можно пользоваться на телефоне?', 'Приложение открывается в браузере компьютера или телефона. Отдельные приложения для iOS и Android пока не выпущены.'],
-  ['Можно отправить декларацию в налоговую?', 'Сейчас доступна выгрузка реестра расчётов для сверки. Официальные декларации и отправка в налоговую пока не поддерживаются.'],
+  ['Можно отправить декларацию в налоговую?', 'Suzu заполняет декларации 910.00, 200.00, 300.00 и 100.00 по данным учёта и готовит печатную форму и файл для загрузки в кабинет ИСНА. Отправляет декларацию сам пользователь: прямой отправки из Suzu нет.'],
   ['Подключены ли банковские счета?', 'Автоматическая загрузка данных из банков и отправка платежей пока не подключены. Денежные операции вносятся вручную.'],
   ['Какие расчёты зарплаты поддерживаются?', 'Стандартный сотрудник-резидент за полный месяц 2026 или 2027 года, юридическое лицо на общеустановленном режиме. Льготные категории, нерезиденты, неполные месяцы и другие режимы требуют отдельного расчёта.'],
   ['Нужно ли проверять результаты с бухгалтером?', 'Да. Перед использованием расчётов для выплат и отчётности их следует сверить с бухгалтером с учётом условий вашей организации.'],
@@ -12,6 +15,6 @@ const questions = [
 export default function FAQSection() {
   return <section className="px-6 py-16"><div className="mx-auto max-w-3xl">
     <h2 className="mb-8 text-center text-3xl font-bold">Вопросы о приложении</h2>
-    <Accordion type="single" collapsible>{questions.map(([question, answer], index) => <AccordionItem key={question} value={String(index)}><AccordionTrigger className="text-left">{question}</AccordionTrigger><AccordionContent className="leading-relaxed text-muted-foreground">{answer}</AccordionContent></AccordionItem>)}</Accordion>
+    <Accordion type="single" collapsible>{questions.map(([question, answer], index) => <AccordionItem key={question} value={String(index)}><AccordionTrigger className="text-left">{question}</AccordionTrigger><AccordionContent forceMount className="leading-relaxed text-muted-foreground [[data-state=closed]>&]:hidden">{answer}</AccordionContent></AccordionItem>)}</Accordion>
   </div></section>;
 }

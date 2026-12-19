@@ -38,11 +38,14 @@ const Goszakup = lazy(() => import("./pages/Goszakup"));
 const ChartOfAccounts = lazy(() => import("./pages/ChartOfAccounts"));
 const Privacy = lazy(() => import("./pages/Privacy"));
 const Help = lazy(() => import("./pages/Help"));
+const Alternative1C = lazy(() => import("./pages/Alternative1C"));
+const Support = lazy(() => import("./pages/Support"));
 const EmailVerification = lazy(() => import("./pages/EmailVerification"));
 import { GoogleAnalytics } from "./components/analytics/GoogleAnalytics";
 import AnalyticsConsent from "./components/analytics/AnalyticsConsent";
 import PageViews from "./components/analytics/PageViews";
 import AssistantMount from "./components/assistant/AssistantMount";
+import SupportMount from "./components/support/SupportMount";
 
 const queryClient = new QueryClient();
 
@@ -65,6 +68,7 @@ function App() {
                 <Route path="/signup" element={<SignUp />} />
                 <Route path="/verify-email" element={<EmailVerification />} />
                 <Route path="/privacy" element={<Privacy />} />
+                <Route path="/alternativa-1c" element={<Alternative1C />} />
                 <Route path="/help" element={<Help />} />
                 <Route path="/help/:articleId" element={<Help />} />
                 
@@ -93,10 +97,12 @@ function App() {
                 <Route path="/tmz" element={<Navigate to="/inventory" replace />} />
                 <Route path="/inventory" element={<ProtectedRoute><Inventory /></ProtectedRoute>} />
                 <Route path="/power-of-attorney" element={<ProtectedRoute><PowerOfAttorney /></ProtectedRoute>} />
+                <Route path="/support" element={<ProtectedRoute><Support /></ProtectedRoute>} />
                 
                 <Route path="*" element={<NotFound />} />
               </Routes></Suspense>
               <AssistantMount />
+              <SupportMount />
               <AnalyticsConsent />
               <PageViews />
             </DemoModeProvider>

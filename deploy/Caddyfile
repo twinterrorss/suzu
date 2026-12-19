@@ -77,6 +77,10 @@ www.{$APP_HOST} {
     handle /goszakup {
         reverse_proxy 127.0.0.1:8787
     }
+    # Telegram notice about a new message in «Поддержка».
+    handle /support/notify {
+        reverse_proxy 127.0.0.1:8787
+    }
     # AI assistant: answers stream as text/event-stream, so pass every chunk through at once.
     handle /assistant {
         reverse_proxy 127.0.0.1:8787 {
